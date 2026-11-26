@@ -51,7 +51,12 @@ import {
 export default function App() {
   const initialLoad = useMemo(() => loadUserState(), []);
   const [userState, setUserState] = useState<UserState>(initialLoad.state);
-  const [activeView, setActiveView] = useState<AppView>('feed');
+  const [activeView, setActiveView] = useState<AppView>(() => {
+    if (typeof window === 'undefined') return 'feed';
+    const param = new URLSearchParams(window.location.search).get('view');
+    if (param === 'daily-drop' || param === 'collections') return param;
+    return 'feed';
+  });
   const [activeMood, setActiveMood] = useState<MoodKey>('for-you');
   const [activeIndex, setActiveIndex] = useState(0);
   const [hasScrolledFeed, setHasScrolledFeed] = useState(false);
@@ -96,13 +101,16 @@ export default function App() {
     saveUserState(userState);
   }, [userState]);
 
-  // Sync Tailwind v4 class-based dark mode and reduce-motion class on root
+  // Sync Tailwind v4 class-based dark mode, theme-color meta, and reduce-motion class on root
   useEffect(() => {
     const root = document.documentElement;
+    const themeMeta = document.getElementById('dynamic-theme-color');
     if (userState.theme === 'dark') {
       root.classList.add('dark');
+      if (themeMeta) themeMeta.setAttribute('content', '#070709');
     } else {
       root.classList.remove('dark');
+      if (themeMeta) themeMeta.setAttribute('content', '#F8F7F4');
     }
     if (userState.reduceMotion) {
       root.classList.add('reduce-motion');

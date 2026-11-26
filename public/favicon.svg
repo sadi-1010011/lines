@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <radialGradient id="bgGlow" cx="78%" cy="18%" r="72%">
+      <stop offset="0%" stop-color="#3B0D1C" />
+      <stop offset="55%" stop-color="#0D0D14" />
+      <stop offset="100%" stop-color="#070709" />
+    </radialGradient>
+    <linearGradient id="crimsonBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#E11D48" />
+      <stop offset="100%" stop-color="#FB7185" />
+    </linearGradient>
+  </defs>
+
+  <!-- Obsidian Cinema Frame -->
+  <rect width="512" height="512" rx="112" fill="url(#bgGlow)" />
+  <rect
+    x="10"
+    y="10"
+    width="492"
+    height="492"
+    rx="102"
+    stroke="#FFFFFF"
+    stroke-opacity="0.1"
+    stroke-width="4"
+  />
+
+  <!-- Stylized Editorial Quote Marks -->
+  <path
+    d="M148 164c0-20 14-34 34-34h8v24h-6c-8 0-12 5-12 13v5h20v38h-44v-46Zm72 0c0-20 14-34 34-34h8v24h-6c-8 0-12 5-12 13v5h20v38h-44v-46Z"
+    fill="#FB7185"
+  />
+
+  <!-- Primary Dialogue Lines -->
+  <rect x="128" y="240" width="256" height="30" rx="15" fill="#F5F4F0" />
+  <rect x="128" y="294" width="196" height="30" rx="15" fill="#F5F4F0" fill-opacity="0.88" />
+
+  <!-- Signature Crimson Attribution Dash + Character Pill -->
+  <rect x="128" y="354" width="56" height="18" rx="9" fill="url(#crimsonBar)" />
+  <rect x="202" y="354" width="102" height="18" rx="9" fill="#F5F4F0" fill-opacity="0.65" />
+</svg>

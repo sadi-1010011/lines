@@ -8,13 +8,50 @@
       name="description"
       content="A vertical cinematic feed of unforgettable quotes from anime and animation, paired with original art, optional ambient audio, verified sourcing, collections, and one-tap sharing."
     />
+
+    <!-- PWA & Mobile Installability (iOS Safari + Android Chrome) -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="application-name" content="Lines" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Lines" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" id="dynamic-theme-color" content="#070709" />
+    <meta name="theme-color" content="#070709" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#F8F7F4" media="(prefers-color-scheme: light)" />
+
+    <!-- Favicons & App Icons -->
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+
+    <!-- Open Graph / Social Sharing Metadata -->
+    <meta property="og:site_name" content="Lines" />
     <meta property="og:title" content="Lines — Cinematic Anime &amp; Animation Quotes" />
     <meta
       property="og:description"
       content="Where your favorite anime and animation lines finally look as good as they feel."
     />
     <meta property="og:type" content="website" />
+    <meta property="og:image" content="/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Lines — Cinematic Anime &amp; Animation Quotes" />
+
+    <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Lines — Cinematic Anime &amp; Animation Quotes" />
+    <meta
+      name="twitter:description"
+      content="Where your favorite anime and animation lines finally look as good as they feel."
+    />
+    <meta name="twitter:image" content="/og-image.png" />
+
+    <!-- Typography -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -25,12 +62,15 @@
       (function () {
         try {
           var raw = localStorage.getItem('lines_app_state_v1');
+          var themeMeta = document.getElementById('dynamic-theme-color');
           if (raw) {
             var parsed = JSON.parse(raw);
             if (parsed && parsed.theme === 'light') {
               document.documentElement.classList.remove('dark');
+              if (themeMeta) themeMeta.setAttribute('content', '#F8F7F4');
             } else {
               document.documentElement.classList.add('dark');
+              if (themeMeta) themeMeta.setAttribute('content', '#070709');
             }
           }
         } catch (e) {}
