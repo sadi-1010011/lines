@@ -146,7 +146,7 @@ export function ShareSheet({ quote, onClose, onNotify }: ShareSheetProps) {
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:p-6">
-          {/* Format selector tabs */}
+          {/* Format selector tabs with futuristic sliding highlight */}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {EXPORT_FORMATS.map((item) => {
               const active = item.id === selectedFormatId;
@@ -156,16 +156,23 @@ export function ShareSheet({ quote, onClose, onNotify }: ShareSheetProps) {
                   type="button"
                   whileTap={{ scale: 0.97 }}
                   onClick={() => setSelectedFormatId(item.id)}
-                  className={`relative flex min-h-[50px] flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition-all duration-150 ${
+                  className={`relative flex min-h-[50px] flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition-colors duration-150 ${
                     active
-                      ? 'border-[#E11D48] bg-[#E11D48]/10 text-[#121216] shadow-[0_4px_14px_rgba(225,29,72,0.12)] dark:bg-[#E11D48]/15 dark:text-[#F5F4F0]'
+                      ? 'border-transparent text-[#121216] dark:text-[#F5F4F0]'
                       : 'border-[#E5E3DC] bg-white text-[#646470] hover:border-[#CFCBC0] hover:text-[#121216] dark:border-[#23232C] dark:bg-[#17171F] dark:text-[#9A9AA6] dark:hover:text-[#F5F4F0]'
                   }`}
                 >
-                  <span className="truncate text-xs font-semibold whitespace-nowrap">
+                  {active && (
+                    <motion.span
+                      layoutId="share-format-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-xl border border-[#E11D48] bg-[#E11D48]/10 shadow-[0_0_16px_rgba(225,29,72,0.18)] dark:bg-[#E11D48]/16"
+                    />
+                  )}
+                  <span className="relative z-10 truncate text-xs font-semibold whitespace-nowrap">
                     {item.label}
                   </span>
-                  <span className="font-code mt-0.5 text-[10px] opacity-75">
+                  <span className="font-code relative z-10 mt-0.5 text-[10px] opacity-75">
                     {item.ratioLabel} · {item.width}×{item.height}
                   </span>
                 </motion.button>

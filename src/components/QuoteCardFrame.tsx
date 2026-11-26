@@ -62,6 +62,7 @@ export function QuoteCardFrame({
 }: QuoteCardFrameProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const [bouncedKey, setBouncedKey] = useState<ReactionKey | null>(null);
+  const [pulseKey, setPulseKey] = useState<ReactionKey | null>(null);
   const [bursts, setBursts] = useState<BurstPoint[]>([]);
   const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
 
@@ -107,11 +108,18 @@ export function QuoteCardFrame({
         : 'justify-center pb-10 sm:pb-6';
 
   const handleReactionClick = (key: ReactionKey) => {
+    const willActivate = !activeReactions.includes(key);
     setBouncedKey(key);
+    if (willActivate) {
+      setPulseKey(key);
+      window.setTimeout(() => {
+        setPulseKey((prev) => (prev === key ? null : prev));
+      }, 450);
+    }
     onToggleReaction(quote.id, key);
     window.setTimeout(() => {
       setBouncedKey((prev) => (prev === key ? null : prev));
-    }, 260);
+    }, 280);
   };
 
   const handleSurfaceClick = (e: MouseEvent<HTMLElement>) => {
@@ -140,9 +148,11 @@ export function QuoteCardFrame({
         handleReactionClick('fire');
       } else {
         setBouncedKey('fire');
+        setPulseKey('fire');
         window.setTimeout(() => {
           setBouncedKey((curr) => (curr === 'fire' ? null : curr));
-        }, 260);
+          setPulseKey((curr) => (curr === 'fire' ? null : curr));
+        }, 360);
       }
       return;
     }
@@ -212,18 +222,18 @@ export function QuoteCardFrame({
           className="pointer-events-none absolute left-2 top-1/2 z-20 hidden -translate-y-1/2 sm:flex md:hidden"
         >
           <div className="h-14 w-[2.5px] overflow-hidden rounded-full bg-white/15 backdrop-blur-sm">
-            <div
-              className="w-full rounded-full transition-all duration-300"
-              style={{
-                height: `${progressFraction * 100}%`,
-                backgroundColor: artwork.accentHex,
-              }}
+            <motion.div
+              className="w-full rounded-full"
+              initial={false}
+              animate={{ height: `${progressFraction * 100}%` }}
+              transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+              style={{ backgroundColor: artwork.accentHex }}
             />
           </div>
         </div>
       )}
 
-      {/* Double-tap floating reaction bursts */}
+      {/* Double-tap floating reaction bursts + kinetic ring */}
       <AnimatePresence>
         {bursts.map((burst) => (
           <motion.div
@@ -242,7 +252,11 @@ export function QuoteCardFrame({
       </AnimatePresence>
 
       {/* Top unobtrusive quiet metadata pill + audio toggle */}
-      <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 px-4 pt-3.5 sm:px-6 sm:pt-5">
+      <motion.div
+        animate={{ opacity: isActive ? 1 : 0.6, y: isActive ? 0 : -4 }}
+        transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+        className="absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 px-4 pt-3.5 sm:px-6 sm:pt-5"
+      >
         <div className="flex min-w-0 items-center gap-2 rounded-full bg-black/32 px-3 py-1.5 text-xs text-[#F5F4F0]/90 backdrop-blur-xl ring-1 ring-white/12">
           {isDailyDrop && (
             <>
@@ -271,13 +285,14 @@ export function QuoteCardFrame({
 
         <motion.button
           type="button"
+          whileHover={{ scale: 1.06 }}
           whileTap={{ scale: 0.9 }}
           onClick={onToggleAudio}
           aria-label={audioEnabled ? 'Mute ambient audio' : 'Play ambient audio'}
           title={audioEnabled ? 'Mute ambient loop' : 'Play ambient loop'}
           className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full backdrop-blur-xl ring-1 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E11D48] ${
             audioEnabled
-              ? 'bg-[#E11D48]/25 text-[#FB7185] ring-[#FB7185]/45 hover:bg-[#E11D48]/35'
+              ? 'bg-[#E11D48]/25 text-[#FB7185] ring-[#FB7185]/45 shadow-[0_0_16px_rgba(225,29,72,0.3)] hover:bg-[#E11D48]/35'
               : 'bg-black/38 text-[#F5F4F0]/90 ring-white/12 hover:bg-black/58'
           }`}
         >
@@ -287,10 +302,15 @@ export function QuoteCardFrame({
             <VolumeX className="h-[18px] w-[18px]" />
           )}
         </motion.button>
-      </div>
+      </motion.div>
 
-      {/* Center / Positioned Quote Typography */}
-      <div
+      {/* Center / Positioned Quote Typography with cinema focus depth */}
+      <motion.div
+        animate={{
+          opacity: isActive ? 1 : 0.55,
+          scale: isActive ? 1 : 0.97,
+        }}
+        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
         className={`relative z-10 flex h-full flex-col px-5 pr-[4.75rem] sm:px-8 sm:pr-22 ${positionClass}`}
       >
         <div className="max-w-[30ch]">
@@ -358,10 +378,12 @@ export function QuoteCardFrame({
             <span>{quote.character}</span>
           </div>
         </div>
-      </div>
+      </motion.div>
 
       {/* Right-edge thumb-ergonomic vertical action rail */}
-      <div
+      <motion.div
+        animate={{ opacity: isActive ? 1 : 0.65, x: isActive ? 0 : 4 }}
+        transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
         className={`absolute right-2 z-20 flex flex-col items-center gap-1 sm:right-3.5 sm:gap-1.5 ${
           compactControls ? 'bottom-16' : 'bottom-[4.5rem] sm:bottom-16'
         }`}
@@ -373,12 +395,27 @@ export function QuoteCardFrame({
             <motion.button
               key={reaction.key}
               type="button"
-              whileTap={{ scale: 0.86 }}
+              whileHover={{ scale: 1.08 }}
+              whileTap={{ scale: 0.85 }}
               onClick={() => handleReactionClick(reaction.key)}
               aria-pressed={isReacted}
               aria-label={`${reaction.label} (${count})`}
               className="group relative flex min-h-[44px] min-w-[44px] flex-col items-center justify-center rounded-xl px-1 py-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E11D48]"
             >
+              {/* Kinetic expanding pulse ring on reaction activation */}
+              <AnimatePresence>
+                {pulseKey === reaction.key && !reduceMotion && (
+                  <motion.span
+                    initial={{ scale: 0.7, opacity: 0.85 }}
+                    animate={{ scale: 1.85, opacity: 0 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.44, ease: [0.16, 1, 0.3, 1] }}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute top-1 h-9 w-9 rounded-full border border-[#FB7185]"
+                  />
+                )}
+              </AnimatePresence>
+
               <motion.span
                 animate={
                   bouncedKey === reaction.key && !reduceMotion
@@ -388,7 +425,7 @@ export function QuoteCardFrame({
                 transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
                 className={`relative flex h-9 w-9 items-center justify-center rounded-full text-[17px] backdrop-blur-xl transition-colors duration-150 ${
                   isReacted
-                    ? 'bg-[#E11D48]/35 ring-1 ring-[#FB7185]/80 shadow-[0_0_16px_rgba(225,29,72,0.35)]'
+                    ? 'bg-[#E11D48]/35 ring-1 ring-[#FB7185]/80 shadow-[0_0_16px_rgba(225,29,72,0.38)]'
                     : 'bg-black/42 ring-1 ring-white/12 group-hover:bg-black/62'
                 }`}
               >
@@ -405,16 +442,17 @@ export function QuoteCardFrame({
 
         <motion.button
           type="button"
-          whileTap={{ scale: 0.88 }}
+          whileHover={{ scale: 1.08 }}
+          whileTap={{ scale: 0.86 }}
           onClick={() => onOpenSave(quote)}
           aria-label={isSaved ? 'Manage saved collections' : 'Save to collection'}
           className="group flex min-h-[44px] min-w-[44px] flex-col items-center justify-center rounded-xl px-1 py-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E11D48]"
         >
           <motion.span
             animate={
-              isSaved && !reduceMotion ? { scale: [1, 1.18, 1] } : { scale: 1 }
+              isSaved && !reduceMotion ? { scale: [1, 1.2, 1] } : { scale: 1 }
             }
-            transition={{ duration: 0.28 }}
+            transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
             className={`flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full backdrop-blur-xl ring-1 transition-colors duration-150 ${
               isSaved
                 ? 'bg-[#E11D48] text-white ring-[#FB7185]/70 shadow-[0_0_18px_rgba(225,29,72,0.45)]'
@@ -433,7 +471,8 @@ export function QuoteCardFrame({
 
         <motion.button
           type="button"
-          whileTap={{ scale: 0.88 }}
+          whileHover={{ scale: 1.08 }}
+          whileTap={{ scale: 0.86 }}
           onClick={() => onOpenShare(quote)}
           aria-label="Share or export quote card"
           className="group flex min-h-[44px] min-w-[44px] flex-col items-center justify-center rounded-xl px-1 py-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E11D48]"
@@ -445,7 +484,7 @@ export function QuoteCardFrame({
             Share
           </span>
         </motion.button>
-      </div>
+      </motion.div>
 
       {/* Gentle scroll affordance on very first frame */}
       <AnimatePresence>
@@ -467,7 +506,11 @@ export function QuoteCardFrame({
       </AnimatePresence>
 
       {/* Bottom verified source bar — clean unboxed typography with separators */}
-      <div className="absolute inset-x-0 bottom-0 z-20 px-4 pb-3 pt-6 sm:px-6 sm:pb-5">
+      <motion.div
+        animate={{ opacity: isActive ? 1 : 0.6 }}
+        transition={{ duration: 0.3 }}
+        className="absolute inset-x-0 bottom-0 z-20 px-4 pb-3 pt-6 sm:px-6 sm:pb-5"
+      >
         <div className="flex items-end justify-between gap-3 border-t border-white/15 pt-2.5 sm:pt-3">
           <button
             type="button"
@@ -508,7 +551,7 @@ export function QuoteCardFrame({
             Lines
           </span>
         </div>
-      </div>
+      </motion.div>
     </article>
   );
 }

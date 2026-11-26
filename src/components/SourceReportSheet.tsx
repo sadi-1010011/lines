@@ -155,20 +155,22 @@ export function SourceReportSheet({
                       type="button"
                       whileTap={{ scale: 0.985 }}
                       onClick={() => setSelectedReason(reason)}
-                      className={`flex min-h-[44px] w-full items-center justify-between rounded-xl border px-3.5 py-2 text-left text-xs font-medium transition-colors ${
+                      className={`relative flex min-h-[44px] w-full items-center justify-between rounded-xl border px-3.5 py-2 text-left text-xs font-medium transition-colors ${
                         active
                           ? 'border-[#E11D48] bg-[#E11D48]/10 text-[#121216] dark:text-[#F5F4F0]'
                           : 'border-[#E5E3DC] bg-white text-[#646470] hover:text-[#121216] dark:border-[#23232C] dark:bg-[#17171F] dark:text-[#9A9AA6] dark:hover:text-[#F5F4F0]'
                       }`}
                     >
                       <span>{reason}</span>
-                      <span
-                        className={`h-3.5 w-3.5 rounded-full border transition-colors ${
-                          active
-                            ? 'border-[#E11D48] bg-[#E11D48]'
-                            : 'border-[#CFCBC0] dark:border-[#3A3A48]'
-                        }`}
-                      />
+                      <span className="relative flex h-4 w-4 items-center justify-center rounded-full border border-[#CFCBC0] dark:border-[#3A3A48]">
+                        {active && (
+                          <motion.span
+                            layoutId="report-reason-dot"
+                            transition={{ type: 'spring', stiffness: 460, damping: 30 }}
+                            className="h-2.5 w-2.5 rounded-full bg-[#E11D48] shadow-[0_0_8px_rgba(225,29,72,0.65)]"
+                          />
+                        )}
+                      </span>
                     </motion.button>
                   );
                 })}

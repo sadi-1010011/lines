@@ -48,6 +48,34 @@ import {
   saveUserState,
 } from './utils/storage';
 
+const VIEW_ORDER: AppView[] = ['feed', 'daily-drop', 'collections'];
+
+const PAGE_VARIANTS = {
+  initial: (dir: number) => ({
+    opacity: 0,
+    x: dir * 22,
+    filter: 'blur(6px)',
+  }),
+  animate: {
+    opacity: 1,
+    x: 0,
+    filter: 'blur(0px)',
+    transition: {
+      duration: 0.28,
+      ease: [0.16, 1, 0.3, 1] as const,
+    },
+  },
+  exit: (dir: number) => ({
+    opacity: 0,
+    x: dir * -16,
+    filter: 'blur(4px)',
+    transition: {
+      duration: 0.18,
+      ease: [0.4, 0, 1, 1] as const,
+    },
+  }),
+};
+
 export default function App() {
   const initialLoad = useMemo(() => loadUserState(), []);
   const [userState, setUserState] = useState<UserState>(initialLoad.state);
@@ -57,9 +85,21 @@ export default function App() {
     if (param === 'daily-drop' || param === 'collections') return param;
     return 'feed';
   });
+  const [viewDirection, setViewDirection] = useState(1);
   const [activeMood, setActiveMood] = useState<MoodKey>('for-you');
   const [activeIndex, setActiveIndex] = useState(0);
   const [hasScrolledFeed, setHasScrolledFeed] = useState(false);
+
+  const navigateToView = useCallback(
+    (nextView: AppView) => {
+      if (nextView === activeView) return;
+      const prevIdx = VIEW_ORDER.indexOf(activeView);
+      const nextIdx = VIEW_ORDER.indexOf(nextView);
+      setViewDirection(nextIdx >= prevIdx ? 1 : -1);
+      setActiveView(nextView);
+    },
+    [activeView]
+  );
 
   // Audio state (strictly muted by default)
   const [audioEnabled, setAudioEnabled] = useState(false);
@@ -82,7 +122,13 @@ export default function App() {
   );
   const toastTimerRef = useRef<number | null>(null);
   const feedContainerRef = useRef<HTMLDivElement | null>(null);
+  const [feedContainerEl, setFeedContainerEl] = useState<HTMLDivElement | null>(null);
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
+
+  const handleFeedContainerRef = useCallback((node: HTMLDivElement | null) => {
+    feedContainerRef.current = node;
+    setFeedContainerEl(node);
+  }, []);
 
   const dailyDropQuote = useMemo(() => getDailyDropQuote(), []);
 
@@ -171,9 +217,7 @@ export default function App() {
 
   // Track active card via IntersectionObserver on vertical snap deck
   useEffect(() => {
-    if (activeView !== 'feed') return;
-    const container = feedContainerRef.current;
-    if (!container) return;
+    if (activeView !== 'feed' || !feedContainerEl) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -196,7 +240,7 @@ export default function App() {
           }
         }
       },
-      { root: container, threshold: [0.55, 0.75] }
+      { root: feedContainerEl, threshold: [0.55, 0.75] }
     );
 
     cardRefs.current.forEach((el) => {
@@ -204,7 +248,7 @@ export default function App() {
     });
 
     return () => observer.disconnect();
-  }, [activeView, feedQuotes]);
+  }, [activeView, activeMood, feedContainerEl, feedQuotes]);
 
   const scrollToCard = useCallback(
     (index: number) => {
@@ -291,7 +335,7 @@ export default function App() {
   const handleSelectMood = (mood: MoodKey) => {
     setActiveMood(mood);
     setActiveIndex(0);
-    setActiveView('feed');
+    navigateToView('feed');
     window.requestAnimationFrame(() => {
       if (feedContainerRef.current) {
         feedContainerRef.current.scrollTo({ top: 0, behavior: 'auto' });
@@ -308,7 +352,7 @@ export default function App() {
         dailyDropClaimedDate: today,
       },
     }));
-    setActiveView('daily-drop');
+    navigateToView('daily-drop');
   };
 
   const handleCompleteOnboarding = (shows: string[], moods: SpecificMood[]) => {
@@ -320,7 +364,7 @@ export default function App() {
     }));
     setShowOnboarding(false);
     setActiveMood('for-you');
-    setActiveView('feed');
+    navigateToView('feed');
     setActiveIndex(0);
     window.requestAnimationFrame(() => {
       if (feedContainerRef.current) {
@@ -491,75 +535,102 @@ export default function App() {
           {/* Zone 1: Single-line Brand Wordmark */}
           <button
             type="button"
-            onClick={() => setActiveView('feed')}
+            onClick={() => navigateToView('feed')}
             className="font-editorial text-2xl font-semibold tracking-tight text-[#121216] whitespace-nowrap shrink-0 transition-opacity hover:opacity-80 dark:text-[#F5F4F0]"
           >
             Lines
           </button>
 
-          {/* Zone 2: Concise single-line text navigation links */}
-          <nav className="flex items-center gap-8 text-sm font-medium" aria-label="Primary">
+          {/* Zone 2: Futuristic Luminous Pill + Optical Beam Navigation */}
+          <nav
+            className="flex items-center gap-1.5 rounded-2xl border border-[#E5E3DC]/80 bg-black/[0.03] p-1 text-sm font-medium dark:border-white/[0.07] dark:bg-white/[0.03]"
+            aria-label="Primary"
+          >
             <button
               type="button"
-              onClick={() => setActiveView('feed')}
-              className={`relative py-2 transition-colors whitespace-nowrap shrink-0 ${
+              onClick={() => navigateToView('feed')}
+              className={`relative flex items-center gap-1.5 rounded-xl px-4 py-1.5 transition-colors whitespace-nowrap shrink-0 ${
                 activeView === 'feed'
                   ? 'text-[#121216] dark:text-[#F5F4F0]'
                   : 'text-[#646470] hover:text-[#121216] dark:text-[#9A9AA6] dark:hover:text-[#F5F4F0]'
               }`}
             >
-              Feed
               {activeView === 'feed' && (
-                <motion.span
-                  layoutId="desktop-nav-underline"
-                  transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                  className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[#E11D48]"
-                />
+                <>
+                  <motion.span
+                    layoutId="desktop-nav-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-xl bg-white shadow-[0_2px_10px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.06] dark:bg-[#16161F] dark:shadow-[0_4px_18px_rgba(0,0,0,0.45)] dark:ring-white/[0.1]"
+                  />
+                  <motion.span
+                    layoutId="desktop-nav-beam"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-x-4 -bottom-1 h-[2px] rounded-full bg-gradient-to-r from-[#E11D48] via-[#FB7185] to-[#E11D48] shadow-[0_0_12px_rgba(225,29,72,0.85)]"
+                  />
+                </>
               )}
+              <Sparkles className="relative z-10 h-3.5 w-3.5" />
+              <span className="relative z-10">Feed</span>
             </button>
 
             <button
               type="button"
               onClick={handleOpenDailyDrop}
-              className={`relative flex items-center gap-1.5 py-2 transition-colors whitespace-nowrap shrink-0 ${
+              className={`relative flex items-center gap-1.5 rounded-xl px-4 py-1.5 transition-colors whitespace-nowrap shrink-0 ${
                 activeView === 'daily-drop'
                   ? 'text-[#121216] dark:text-[#F5F4F0]'
                   : 'text-[#646470] hover:text-[#121216] dark:text-[#9A9AA6] dark:hover:text-[#F5F4F0]'
               }`}
             >
-              <span>Daily Drop</span>
+              {activeView === 'daily-drop' && (
+                <>
+                  <motion.span
+                    layoutId="desktop-nav-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-xl bg-white shadow-[0_2px_10px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.06] dark:bg-[#16161F] dark:shadow-[0_4px_18px_rgba(0,0,0,0.45)] dark:ring-white/[0.1]"
+                  />
+                  <motion.span
+                    layoutId="desktop-nav-beam"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-x-4 -bottom-1 h-[2px] rounded-full bg-gradient-to-r from-[#E11D48] via-[#FB7185] to-[#E11D48] shadow-[0_0_12px_rgba(225,29,72,0.85)]"
+                  />
+                </>
+              )}
+              <Flame className="relative z-10 h-3.5 w-3.5" />
+              <span className="relative z-10">Daily Drop</span>
               {!hasClaimedDailyDrop && (
                 <span
                   aria-hidden="true"
-                  className="h-1.5 w-1.5 rounded-full bg-[#E11D48]"
-                />
-              )}
-              {activeView === 'daily-drop' && (
-                <motion.span
-                  layoutId="desktop-nav-underline"
-                  transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                  className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[#E11D48]"
+                  className="relative z-10 h-1.5 w-1.5 rounded-full bg-[#E11D48] shadow-[0_0_8px_rgba(225,29,72,0.9)]"
                 />
               )}
             </button>
 
             <button
               type="button"
-              onClick={() => setActiveView('collections')}
-              className={`relative py-2 transition-colors whitespace-nowrap shrink-0 ${
+              onClick={() => navigateToView('collections')}
+              className={`relative flex items-center gap-1.5 rounded-xl px-4 py-1.5 transition-colors whitespace-nowrap shrink-0 ${
                 activeView === 'collections'
                   ? 'text-[#121216] dark:text-[#F5F4F0]'
                   : 'text-[#646470] hover:text-[#121216] dark:text-[#9A9AA6] dark:hover:text-[#F5F4F0]'
               }`}
             >
-              Collections
               {activeView === 'collections' && (
-                <motion.span
-                  layoutId="desktop-nav-underline"
-                  transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-                  className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-[#E11D48]"
-                />
+                <>
+                  <motion.span
+                    layoutId="desktop-nav-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-xl bg-white shadow-[0_2px_10px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.06] dark:bg-[#16161F] dark:shadow-[0_4px_18px_rgba(0,0,0,0.45)] dark:ring-white/[0.1]"
+                  />
+                  <motion.span
+                    layoutId="desktop-nav-beam"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-x-4 -bottom-1 h-[2px] rounded-full bg-gradient-to-r from-[#E11D48] via-[#FB7185] to-[#E11D48] shadow-[0_0_12px_rgba(225,29,72,0.85)]"
+                  />
+                </>
               )}
+              <Layers className="relative z-10 h-3.5 w-3.5" />
+              <span className="relative z-10">Collections</span>
             </button>
           </nav>
 
@@ -577,50 +648,67 @@ export default function App() {
         </header>
 
         {/* Mobile & Tablet Compact Top Strip (keeps aggregate sticky <= 15% viewport height) */}
-        {activeView === 'feed' && (
-          <div className="pt-safe shrink-0 z-30 flex min-h-[3rem] items-center gap-2 border-b border-[#E5E3DC] bg-[#F8F7F4]/90 px-3 backdrop-blur-xl lg:hidden dark:border-[#1A1A22] dark:bg-[#070709]/90">
-            <span className="font-editorial pr-1.5 text-lg font-semibold tracking-tight whitespace-nowrap shrink-0">
-              Lines
-            </span>
-            <div className="no-scrollbar flex flex-1 items-center gap-1 overflow-x-auto py-1.5">
-              {MOODS.map((mood) => {
-                const active = activeMood === mood.key;
-                const accent = MOOD_ACCENTS[mood.key];
-                return (
-                  <button
-                    key={mood.key}
-                    type="button"
-                    onClick={() => handleSelectMood(mood.key)}
-                    className={`relative flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                      active
-                        ? 'text-white'
-                        : 'text-[#646470] hover:text-[#121216] dark:text-[#9A9AA6] dark:hover:text-[#F5F4F0]'
-                    }`}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="mobile-mood-pill"
-                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                        className="absolute inset-0 rounded-lg bg-[#E11D48] shadow-sm"
-                      />
-                    )}
-                    <span
-                      aria-hidden="true"
-                      className={`relative z-10 h-1.5 w-1.5 rounded-full ${
-                        active ? 'bg-white' : accent.dotClass
+        <AnimatePresence initial={false}>
+          {activeView === 'feed' && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="pt-safe shrink-0 z-30 flex min-h-[3rem] items-center gap-2 border-b border-[#E5E3DC] bg-[#F8F7F4]/90 px-3 backdrop-blur-xl lg:hidden dark:border-[#1A1A22] dark:bg-[#070709]/90"
+            >
+              <span className="font-editorial pr-1.5 text-lg font-semibold tracking-tight whitespace-nowrap shrink-0">
+                Lines
+              </span>
+              <div className="no-scrollbar flex flex-1 items-center gap-1 overflow-x-auto py-1.5">
+                {MOODS.map((mood) => {
+                  const active = activeMood === mood.key;
+                  const accent = MOOD_ACCENTS[mood.key];
+                  return (
+                    <button
+                      key={mood.key}
+                      type="button"
+                      onClick={() => handleSelectMood(mood.key)}
+                      className={`relative flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'text-white'
+                          : 'text-[#646470] hover:text-[#121216] dark:text-[#9A9AA6] dark:hover:text-[#F5F4F0]'
                       }`}
-                    />
-                    <span className="relative z-10">{mood.shortLabel}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="mobile-mood-pill"
+                          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                          className="absolute inset-0 rounded-lg bg-[#E11D48] shadow-[0_4px_14px_rgba(225,29,72,0.35)]"
+                        />
+                      )}
+                      <span
+                        aria-hidden="true"
+                        className={`relative z-10 h-1.5 w-1.5 rounded-full ${
+                          active ? 'bg-white' : accent.dotClass
+                        }`}
+                      />
+                      <span className="relative z-10">{mood.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        {/* Main Content Stage */}
-        {activeView === 'feed' && (
-          <main className="mx-auto grid min-h-0 flex-1 w-full max-w-[1440px] grid-cols-1 lg:h-[calc(100dvh-4rem)] lg:flex-none lg:grid-cols-[272px_minmax(0,1fr)_316px]">
+        {/* Main Content Stage with Directional Page Transitions */}
+        <AnimatePresence mode="wait" custom={viewDirection}>
+          {activeView === 'feed' && (
+            <motion.main
+              key="view-feed"
+              custom={viewDirection}
+              variants={PAGE_VARIANTS}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="mx-auto grid min-h-0 flex-1 w-full max-w-[1440px] grid-cols-1 lg:h-[calc(100dvh-4rem)] lg:flex-none lg:grid-cols-[272px_minmax(0,1fr)_316px]"
+            >
             {/* Left Studio Rail (Desktop) */}
             <aside className="hidden flex-col justify-between overflow-y-auto border-r border-[#E5E3DC] px-6 py-6 lg:flex dark:border-[#1A1A22]">
               <div className="space-y-7">
@@ -825,44 +913,51 @@ export default function App() {
                 style={{ background: currentArtwork.accentHex }}
               />
 
-              {/* Vertical snap-scroll container */}
-              <div
-                ref={feedContainerRef}
-                className="no-scrollbar relative h-full w-full snap-y snap-mandatory overflow-y-auto md:aspect-[9/16] md:h-full md:max-h-[780px] md:w-auto md:max-w-[430px] md:rounded-2xl md:border md:border-[#E5E3DC] md:shadow-2xl dark:md:border-[#23232C]"
-              >
-                {feedQuotes.map((quote, idx) => (
-                  <div
-                    key={quote.id}
-                    data-index={idx}
-                    ref={(el) => {
-                      cardRefs.current[idx] = el;
-                    }}
-                    className="h-full w-full shrink-0 snap-start snap-always"
-                  >
-                    <QuoteCardFrame
-                      quote={quote}
-                      isActive={idx === safeActiveIndex}
-                      isDailyDrop={quote.id === dailyDropQuote.id}
-                      showScrollHint={
-                        idx === 0 &&
-                        safeActiveIndex === 0 &&
-                        !hasScrolledFeed &&
-                        feedQuotes.length > 1
-                      }
-                      feedPosition={{ current: idx, total: feedQuotes.length }}
-                      reduceMotion={userState.reduceMotion}
-                      isSaved={isQuoteSaved(quote.id)}
-                      activeReactions={userState.userReactions[quote.id] || []}
-                      audioEnabled={audioEnabled}
-                      onToggleAudio={() => void handleToggleAudio()}
-                      onToggleReaction={handleToggleReaction}
-                      onOpenSave={(q) => setSaveTarget(q)}
-                      onOpenShare={(q) => setShareTarget(q)}
-                      onOpenSource={(q) => setSourceTarget(q)}
-                    />
-                  </div>
-                ))}
-              </div>
+              {/* Vertical snap-scroll container with mood-switch transition */}
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activeMood}
+                  ref={handleFeedContainerRef}
+                  initial={{ opacity: 0, scale: 0.985, filter: 'blur(4px)' }}
+                  animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                  exit={{ opacity: 0, scale: 0.985, filter: 'blur(4px)' }}
+                  transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                  className="no-scrollbar relative h-full w-full snap-y snap-mandatory overflow-y-auto md:aspect-[9/16] md:h-full md:max-h-[780px] md:w-auto md:max-w-[430px] md:rounded-2xl md:border md:border-[#E5E3DC] md:shadow-2xl dark:md:border-[#23232C]"
+                >
+                  {feedQuotes.map((quote, idx) => (
+                    <div
+                      key={quote.id}
+                      data-index={idx}
+                      ref={(el) => {
+                        cardRefs.current[idx] = el;
+                      }}
+                      className="h-full w-full shrink-0 snap-start snap-always"
+                    >
+                      <QuoteCardFrame
+                        quote={quote}
+                        isActive={idx === safeActiveIndex}
+                        isDailyDrop={quote.id === dailyDropQuote.id}
+                        showScrollHint={
+                          idx === 0 &&
+                          safeActiveIndex === 0 &&
+                          !hasScrolledFeed &&
+                          feedQuotes.length > 1
+                        }
+                        feedPosition={{ current: idx, total: feedQuotes.length }}
+                        reduceMotion={userState.reduceMotion}
+                        isSaved={isQuoteSaved(quote.id)}
+                        activeReactions={userState.userReactions[quote.id] || []}
+                        audioEnabled={audioEnabled}
+                        onToggleAudio={() => void handleToggleAudio()}
+                        onToggleReaction={handleToggleReaction}
+                        onOpenSave={(q) => setSaveTarget(q)}
+                        onOpenShare={(q) => setShareTarget(q)}
+                        onOpenSource={(q) => setSourceTarget(q)}
+                      />
+                    </div>
+                  ))}
+                </motion.div>
+              </AnimatePresence>
 
               {/* Tablet & Desktop subtle vertical navigation stepper */}
               <div className="pointer-events-none absolute right-4 top-1/2 hidden -translate-y-1/2 flex-col items-center gap-2 md:flex lg:right-3 xl:right-5">
@@ -1052,54 +1147,74 @@ export default function App() {
                 Use ↑ / ↓ arrow keys to step through frames.
               </div>
             </aside>
-          </main>
-        )}
+            </motion.main>
+          )}
 
-        {activeView === 'daily-drop' && (
-          <DailyDropView
-            quote={dailyDropQuote}
-            streak={userState.streak}
-            reduceMotion={userState.reduceMotion}
-            isSaved={isQuoteSaved(dailyDropQuote.id)}
-            activeReactions={userState.userReactions[dailyDropQuote.id] || []}
-            audioEnabled={audioEnabled}
-            onToggleAudio={() => void handleToggleAudio()}
-            onToggleReaction={handleToggleReaction}
-            onOpenSave={(q) => setSaveTarget(q)}
-            onOpenShare={(q) => setShareTarget(q)}
-            onOpenSource={(q) => setSourceTarget(q)}
-            onExploreFeed={() => setActiveView('feed')}
-          />
-        )}
+          {activeView === 'daily-drop' && (
+            <motion.div
+              key="view-daily-drop"
+              custom={viewDirection}
+              variants={PAGE_VARIANTS}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+            >
+              <DailyDropView
+                quote={dailyDropQuote}
+                streak={userState.streak}
+                reduceMotion={userState.reduceMotion}
+                isSaved={isQuoteSaved(dailyDropQuote.id)}
+                activeReactions={userState.userReactions[dailyDropQuote.id] || []}
+                audioEnabled={audioEnabled}
+                onToggleAudio={() => void handleToggleAudio()}
+                onToggleReaction={handleToggleReaction}
+                onOpenSave={(q) => setSaveTarget(q)}
+                onOpenShare={(q) => setShareTarget(q)}
+                onOpenSource={(q) => setSourceTarget(q)}
+                onExploreFeed={() => navigateToView('feed')}
+              />
+            </motion.div>
+          )}
 
-        {activeView === 'collections' && (
-          <CollectionsView
-            collections={userState.collections}
-            reduceMotion={userState.reduceMotion}
-            userReactions={userState.userReactions}
-            audioEnabled={audioEnabled}
-            onToggleAudio={() => void handleToggleAudio()}
-            onToggleReaction={handleToggleReaction}
-            onCreateCollection={(name, desc) => handleCreateCollection(name, desc)}
-            onRenameCollection={handleRenameCollection}
-            onDeleteCollection={handleDeleteCollection}
-            onRemoveQuoteFromCollection={handleToggleQuoteInCollection}
-            onOpenSave={(q) => setSaveTarget(q)}
-            onOpenShare={(q) => setShareTarget(q)}
-            onOpenSource={(q) => setSourceTarget(q)}
-            onGoToFeed={() => setActiveView('feed')}
-          />
-        )}
+          {activeView === 'collections' && (
+            <motion.div
+              key="view-collections"
+              custom={viewDirection}
+              variants={PAGE_VARIANTS}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+            >
+              <CollectionsView
+                collections={userState.collections}
+                reduceMotion={userState.reduceMotion}
+                userReactions={userState.userReactions}
+                audioEnabled={audioEnabled}
+                onToggleAudio={() => void handleToggleAudio()}
+                onToggleReaction={handleToggleReaction}
+                onCreateCollection={(name, desc) => handleCreateCollection(name, desc)}
+                onRenameCollection={handleRenameCollection}
+                onDeleteCollection={handleDeleteCollection}
+                onRemoveQuoteFromCollection={handleToggleQuoteInCollection}
+                onOpenSave={(q) => setSaveTarget(q)}
+                onOpenShare={(q) => setShareTarget(q)}
+                onOpenSource={(q) => setSourceTarget(q)}
+                onGoToFeed={() => navigateToView('feed')}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        {/* Mobile Fixed Bottom Tab Bar (<1024px) */}
+        {/* Mobile Fixed Bottom Dock (<1024px) with Futuristic Luminous Tab Capsule */}
         <nav
           aria-label="Mobile navigation"
-          className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-[#E5E3DC] bg-[#F8F7F4]/92 backdrop-blur-xl lg:hidden dark:border-[#1A1A22] dark:bg-[#070709]/92"
+          className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-[#E5E3DC]/90 bg-[#F8F7F4]/88 backdrop-blur-2xl lg:hidden dark:border-white/[0.08] dark:bg-[#070709]/88"
         >
-          <div className="grid h-14 grid-cols-4 items-center">
-            <button
+          <div className="grid h-14 grid-cols-4 items-center px-1">
+            <motion.button
               type="button"
-              onClick={() => setActiveView('feed')}
+              whileTap={{ scale: 0.92 }}
+              onClick={() => navigateToView('feed')}
               className={`relative flex h-full flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
                 activeView === 'feed'
                   ? 'text-[#BE123C] dark:text-[#FB7185]'
@@ -1107,18 +1222,35 @@ export default function App() {
               }`}
             >
               {activeView === 'feed' && (
-                <motion.span
-                  layoutId="mobile-tab-indicator"
-                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                  className="absolute top-0 h-0.5 w-8 rounded-full bg-[#E11D48]"
-                />
+                <>
+                  <motion.span
+                    layoutId="mobile-tab-indicator"
+                    transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                    className="absolute top-0 h-[2.5px] w-9 rounded-full bg-gradient-to-r from-[#E11D48] via-[#FB7185] to-[#E11D48] shadow-[0_2px_12px_rgba(225,29,72,0.8)]"
+                  />
+                  <motion.span
+                    layoutId="mobile-tab-capsule"
+                    transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                    className="absolute inset-x-2 inset-y-1.5 rounded-xl bg-[#E11D48]/10 ring-1 ring-[#E11D48]/25 dark:bg-[#E11D48]/14 dark:ring-[#FB7185]/25"
+                  />
+                </>
               )}
-              <Sparkles className="h-5 w-5" />
-              <span>Feed</span>
-            </button>
+              <motion.span
+                animate={{
+                  scale: activeView === 'feed' ? 1.1 : 1,
+                  y: activeView === 'feed' ? -1 : 0,
+                }}
+                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                className="relative z-10"
+              >
+                <Sparkles className="h-[19px] w-[19px]" />
+              </motion.span>
+              <span className="relative z-10">Feed</span>
+            </motion.button>
 
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.92 }}
               onClick={handleOpenDailyDrop}
               className={`relative flex h-full flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
                 activeView === 'daily-drop'
@@ -1127,27 +1259,42 @@ export default function App() {
               }`}
             >
               {activeView === 'daily-drop' && (
-                <motion.span
-                  layoutId="mobile-tab-indicator"
-                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                  className="absolute top-0 h-0.5 w-8 rounded-full bg-[#E11D48]"
-                />
+                <>
+                  <motion.span
+                    layoutId="mobile-tab-indicator"
+                    transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                    className="absolute top-0 h-[2.5px] w-9 rounded-full bg-gradient-to-r from-[#E11D48] via-[#FB7185] to-[#E11D48] shadow-[0_2px_12px_rgba(225,29,72,0.8)]"
+                  />
+                  <motion.span
+                    layoutId="mobile-tab-capsule"
+                    transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                    className="absolute inset-x-2 inset-y-1.5 rounded-xl bg-[#E11D48]/10 ring-1 ring-[#E11D48]/25 dark:bg-[#E11D48]/14 dark:ring-[#FB7185]/25"
+                  />
+                </>
               )}
-              <span className="relative">
-                <Flame className="h-5 w-5" />
+              <motion.span
+                animate={{
+                  scale: activeView === 'daily-drop' ? 1.1 : 1,
+                  y: activeView === 'daily-drop' ? -1 : 0,
+                }}
+                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                className="relative z-10"
+              >
+                <Flame className="h-[19px] w-[19px]" />
                 {!hasClaimedDailyDrop && (
                   <span
                     aria-hidden="true"
-                    className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#E11D48] ring-2 ring-[#F8F7F4] dark:ring-[#070709]"
+                    className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#E11D48] ring-2 ring-[#F8F7F4] shadow-[0_0_8px_rgba(225,29,72,0.9)] dark:ring-[#070709]"
                   />
                 )}
-              </span>
-              <span>Daily Drop</span>
-            </button>
+              </motion.span>
+              <span className="relative z-10">Daily Drop</span>
+            </motion.button>
 
-            <button
+            <motion.button
               type="button"
-              onClick={() => setActiveView('collections')}
+              whileTap={{ scale: 0.92 }}
+              onClick={() => navigateToView('collections')}
               className={`relative flex h-full flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
                 activeView === 'collections'
                   ? 'text-[#BE123C] dark:text-[#FB7185]'
@@ -1155,24 +1302,41 @@ export default function App() {
               }`}
             >
               {activeView === 'collections' && (
-                <motion.span
-                  layoutId="mobile-tab-indicator"
-                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                  className="absolute top-0 h-0.5 w-8 rounded-full bg-[#E11D48]"
-                />
+                <>
+                  <motion.span
+                    layoutId="mobile-tab-indicator"
+                    transition={{ type: 'spring', stiffness: 440, damping: 32 }}
+                    className="absolute top-0 h-[2.5px] w-9 rounded-full bg-gradient-to-r from-[#E11D48] via-[#FB7185] to-[#E11D48] shadow-[0_2px_12px_rgba(225,29,72,0.8)]"
+                  />
+                  <motion.span
+                    layoutId="mobile-tab-capsule"
+                    transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                    className="absolute inset-x-2 inset-y-1.5 rounded-xl bg-[#E11D48]/10 ring-1 ring-[#E11D48]/25 dark:bg-[#E11D48]/14 dark:ring-[#FB7185]/25"
+                  />
+                </>
               )}
-              <Layers className="h-5 w-5" />
-              <span>Collections</span>
-            </button>
+              <motion.span
+                animate={{
+                  scale: activeView === 'collections' ? 1.1 : 1,
+                  y: activeView === 'collections' ? -1 : 0,
+                }}
+                transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                className="relative z-10"
+              >
+                <Layers className="h-[19px] w-[19px]" />
+              </motion.span>
+              <span className="relative z-10">Collections</span>
+            </motion.button>
 
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.92 }}
               onClick={() => setMobilePrefsOpen(true)}
               className="relative flex h-full flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-[#646470] transition-colors hover:text-[#121216] dark:text-[#9A9AA6] dark:hover:text-[#F5F4F0]"
             >
-              <SlidersHorizontal className="h-5 w-5" />
+              <SlidersHorizontal className="h-[19px] w-[19px]" />
               <span>Prefs</span>
-            </button>
+            </motion.button>
           </div>
         </nav>
 

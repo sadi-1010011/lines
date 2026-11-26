@@ -243,34 +243,48 @@ export function CollectionsView({
                       <span>Rename</span>
                     </motion.button>
 
-                    {confirmDeleteId === activeCollection.id ? (
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleConfirmDelete(activeCollection.id)}
-                          className="min-h-[44px] rounded-xl bg-[#E11D48] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#BE123C] whitespace-nowrap"
+                    <AnimatePresence mode="wait" initial={false}>
+                      {confirmDeleteId === activeCollection.id ? (
+                        <motion.div
+                          key="confirm-del"
+                          initial={{ opacity: 0, scale: 0.95 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          exit={{ opacity: 0, scale: 0.95 }}
+                          transition={{ duration: 0.15 }}
+                          className="flex items-center gap-1.5"
                         >
-                          Confirm delete
-                        </button>
-                        <button
+                          <button
+                            type="button"
+                            onClick={() => handleConfirmDelete(activeCollection.id)}
+                            className="min-h-[44px] rounded-xl bg-[#E11D48] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#BE123C] whitespace-nowrap"
+                          >
+                            Confirm delete
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="min-h-[44px] rounded-xl px-3 py-2 text-xs font-medium text-[#646470] hover:bg-black/5 dark:text-[#9A9AA6] dark:hover:bg-white/10"
+                          >
+                            Cancel
+                          </button>
+                        </motion.div>
+                      ) : (
+                        <motion.button
+                          key="init-del"
+                          initial={{ opacity: 0, scale: 0.95 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          exit={{ opacity: 0, scale: 0.95 }}
+                          transition={{ duration: 0.15 }}
                           type="button"
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="min-h-[44px] rounded-xl px-3 py-2 text-xs font-medium text-[#646470] hover:bg-black/5 dark:text-[#9A9AA6] dark:hover:bg-white/10"
+                          whileTap={{ scale: 0.97 }}
+                          onClick={() => setConfirmDeleteId(activeCollection.id)}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E5E3DC] bg-[#F8F7F4] px-3.5 py-2 text-xs font-medium text-[#646470] transition-colors hover:border-[#E11D48] hover:text-[#BE123C] whitespace-nowrap dark:border-[#252530] dark:bg-[#17171F] dark:text-[#9A9AA6] dark:hover:border-[#FB7185] dark:hover:text-[#FB7185]"
                         >
-                          Cancel
-                        </button>
-                      </div>
-                    ) : (
-                      <motion.button
-                        type="button"
-                        whileTap={{ scale: 0.97 }}
-                        onClick={() => setConfirmDeleteId(activeCollection.id)}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#E5E3DC] bg-[#F8F7F4] px-3.5 py-2 text-xs font-medium text-[#646470] transition-colors hover:border-[#E11D48] hover:text-[#BE123C] whitespace-nowrap dark:border-[#252530] dark:bg-[#17171F] dark:text-[#9A9AA6] dark:hover:border-[#FB7185] dark:hover:text-[#FB7185]"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        <span>Delete</span>
-                      </motion.button>
-                    )}
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Delete</span>
+                        </motion.button>
+                      )}
+                    </AnimatePresence>
                   </div>
                 )}
               </div>
