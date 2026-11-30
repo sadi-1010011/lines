@@ -27,7 +27,14 @@ export type ReactionKey = 'cry' | 'fire' | 'skull';
 
 export type ExportFormatId = 'ig-story' | 'whatsapp' | 'tiktok' | 'square';
 
-export type AppView = 'feed' | 'daily-drop' | 'collections';
+export type AppView = 'feed' | 'daily-drop' | 'collections' | 'admin';
+
+export interface AudioCustomization {
+  volume?: number;
+  rainLevel?: number;
+  filterHz?: number;
+  stepSeconds?: number;
+}
 
 export interface ArtworkAsset {
   id: string;
@@ -57,6 +64,16 @@ export interface QuoteCard {
   audioMood: AudioMood;
   dropNote: string;
   baseReactions: Record<ReactionKey, number>;
+  customArtworkUrl?: string;
+  customArtworkTitle?: string;
+  customAccentHex?: string;
+  customAudioUrl?: string;
+  customAudioTitle?: string;
+  audioCustomization?: AudioCustomization;
+  isCustom?: boolean;
+  isHidden?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Collection {

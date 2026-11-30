@@ -11,12 +11,14 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { ARTWORKS, CURATED_QUOTES, MOODS } from '../data/catalog';
+import { ARTWORKS, MOODS } from '../data/catalog';
 import type { Collection, QuoteCard, ReactionKey, SpecificMood } from '../types';
+import { resolveQuoteArtwork } from '../utils/artworkResolver';
 import { MOOD_ACCENTS } from '../utils/moodStyles';
 import { QuoteCardFrame } from './QuoteCardFrame';
 
 interface CollectionsViewProps {
+  quotes: QuoteCard[];
   collections: Collection[];
   reduceMotion: boolean;
   userReactions: Record<string, ReactionKey[]>;
@@ -34,6 +36,7 @@ interface CollectionsViewProps {
 }
 
 export function CollectionsView({
+  quotes,
   collections,
   reduceMotion,
   userReactions,
@@ -71,8 +74,8 @@ export function CollectionsView({
   }, [lightboxQuote]);
 
   const quoteMap = useMemo(
-    () => new Map(CURATED_QUOTES.map((q) => [q.id, q])),
-    []
+    () => new Map(quotes.map((q) => [q.id, q])),
+    [quotes]
   );
   const activeCollection = collections.find((c) => c.id === selectedCollectionId) || null;
 
@@ -110,7 +113,7 @@ export function CollectionsView({
     const first = activeCollection.quoteIds.length
       ? quoteMap.get(activeCollection.quoteIds[0])
       : undefined;
-    return first ? ARTWORKS[first.artworkId] || ARTWORKS.rainy_tokyo : ARTWORKS.coastal_dawn;
+    return first ? resolveQuoteArtwork(first) : ARTWORKS.coastal_dawn;
   }, [activeCollection, quoteMap]);
 
   const handleCreate = (e: FormEvent) => {
@@ -312,7 +315,7 @@ export function CollectionsView({
                 {activeCollection.quoteIds.map((qId, idx) => {
                   const quote = quoteMap.get(qId);
                   if (!quote) return null;
-                  const artwork = ARTWORKS[quote.artworkId] || ARTWORKS.rainy_tokyo;
+                  const artwork = resolveQuoteArtwork(quote);
                   return (
                     <motion.div
                       key={quote.id}
@@ -533,7 +536,7 @@ export function CollectionsView({
                   ? quoteMap.get(col.quoteIds[0])
                   : undefined;
                 const coverArtwork = firstQuote
-                  ? ARTWORKS[firstQuote.artworkId] || ARTWORKS.rainy_tokyo
+                  ? resolveQuoteArtwork(firstQuote)
                   : ARTWORKS.coastal_dawn;
                 const hasStack = col.quoteIds.length > 1;
 

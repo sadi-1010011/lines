@@ -10,6 +10,7 @@ interface OnboardingModalProps {
   isFirstVisit: boolean;
   initialShows: string[];
   initialMoods: SpecificMood[];
+  availableShows?: string[];
   onComplete: (shows: string[], moods: SpecificMood[]) => void;
   onDismiss: () => void;
 }
@@ -24,6 +25,7 @@ export function OnboardingModal({
   isFirstVisit,
   initialShows,
   initialMoods,
+  availableShows = FEATURED_SHOWS,
   onComplete,
   onDismiss,
 }: OnboardingModalProps) {
@@ -227,7 +229,7 @@ export function OnboardingModal({
               </span>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {FEATURED_SHOWS.map((show) => {
+              {availableShows.map((show) => {
                 const active = selectedShows.includes(show);
                 return (
                   <motion.button

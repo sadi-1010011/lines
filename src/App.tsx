@@ -26,7 +26,8 @@ import { OnboardingModal } from './components/OnboardingModal';
 import { QuoteCardFrame } from './components/QuoteCardFrame';
 import { ShareSheet } from './components/ShareSheet';
 import { SourceReportSheet } from './components/SourceReportSheet';
-import { ARTWORKS, AUDIO_MOODS, CURATED_QUOTES, MOODS } from './data/catalog';
+import { AdminView } from './components/admin/AdminView';
+import { AUDIO_MOODS, CURATED_QUOTES, FEATURED_SHOWS, MOODS } from './data/catalog';
 import type {
   AppView,
   AudioMood,
@@ -37,7 +38,15 @@ import type {
   SpecificMood,
   UserState,
 } from './types';
+import { resolveQuoteArtwork } from './utils/artworkResolver';
 import { ambientAudio } from './utils/audioEngine';
+import {
+  deleteQuoteDoc,
+  isSeededQuoteId,
+  mergeCatalogWithRemote,
+  subscribeQuotes,
+  upsertQuote,
+} from './utils/firebasePosts';
 import { MOOD_ACCENTS } from './utils/moodStyles';
 import {
   getDailyDropQuote,
@@ -48,7 +57,7 @@ import {
   saveUserState,
 } from './utils/storage';
 
-const VIEW_ORDER: AppView[] = ['feed', 'daily-drop', 'collections'];
+const VIEW_ORDER: AppView[] = ['feed', 'daily-drop', 'collections', 'admin'];
 
 const PAGE_VARIANTS = {
   initial: (dir: number) => ({
@@ -82,9 +91,12 @@ export default function App() {
   const [activeView, setActiveView] = useState<AppView>(() => {
     if (typeof window === 'undefined') return 'feed';
     const param = new URLSearchParams(window.location.search).get('view');
-    if (param === 'daily-drop' || param === 'collections') return param;
+    if (param === 'daily-drop' || param === 'collections' || param === 'admin') {
+      return param;
+    }
     return 'feed';
   });
+  const [remoteQuotes, setRemoteQuotes] = useState<QuoteCard[]>([]);
   const [viewDirection, setViewDirection] = useState(1);
   const [activeMood, setActiveMood] = useState<MoodKey>('for-you');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -130,7 +142,42 @@ export default function App() {
     setFeedContainerEl(node);
   }, []);
 
-  const dailyDropQuote = useMemo(() => getDailyDropQuote(), []);
+  // Subscribe to Firestore quotes collection (merges with CURATED_QUOTES)
+  useEffect(() => {
+    const unsub = subscribeQuotes(
+      (items) => setRemoteQuotes(items),
+      (err) => console.warn('Firestore quotes sync:', err.message)
+    );
+    return () => unsub();
+  }, []);
+
+  const remoteIdSet = useMemo(
+    () => new Set(remoteQuotes.map((q) => q.id)),
+    [remoteQuotes]
+  );
+
+  const allQuotes = useMemo(
+    () => mergeCatalogWithRemote(remoteQuotes),
+    [remoteQuotes]
+  );
+
+  const activeQuotes = useMemo(() => {
+    const visible = allQuotes.filter((q) => !q.isHidden);
+    return visible.length > 0 ? visible : CURATED_QUOTES;
+  }, [allQuotes]);
+
+  const availableShows = useMemo(() => {
+    const set = new Set(FEATURED_SHOWS);
+    activeQuotes.forEach((q) => {
+      if (q.show) set.add(q.show);
+    });
+    return Array.from(set);
+  }, [activeQuotes]);
+
+  const dailyDropQuote = useMemo(
+    () => getDailyDropQuote(activeQuotes),
+    [activeQuotes]
+  );
 
   const notify = useCallback((message: string) => {
     setToast(message);
@@ -191,29 +238,30 @@ export default function App() {
   // Build ordered feed based on active mood + taste onboarding picks
   const feedQuotes = useMemo(() => {
     const ranked = rankQuotesForUser(
-      CURATED_QUOTES,
+      activeQuotes,
       userState.favoriteShows,
       userState.favoriteMoods,
       dailyDropQuote.id
     );
     if (activeMood === 'for-you') return ranked;
     return ranked.filter((q) => q.moods.includes(activeMood));
-  }, [activeMood, userState.favoriteShows, userState.favoriteMoods, dailyDropQuote.id]);
+  }, [activeQuotes, activeMood, userState.favoriteShows, userState.favoriteMoods, dailyDropQuote.id]);
 
   const safeActiveIndex = Math.min(activeIndex, Math.max(0, feedQuotes.length - 1));
-  const currentQuote = feedQuotes[safeActiveIndex] || feedQuotes[0] || CURATED_QUOTES[0];
-  const currentArtwork = ARTWORKS[currentQuote.artworkId] || ARTWORKS.rainy_tokyo;
+  const currentQuote = feedQuotes[safeActiveIndex] || feedQuotes[0] || activeQuotes[0];
+  const currentArtwork = resolveQuoteArtwork(currentQuote);
 
   // Update ambient audio loop mood smoothly as the active card changes
+  const activeAudioQuote =
+    activeView === 'daily-drop' ? dailyDropQuote : currentQuote;
   const effectiveAudioMood: AudioMood =
-    manualAudioMood ||
-    (activeView === 'daily-drop' ? dailyDropQuote.audioMood : currentQuote.audioMood);
+    manualAudioMood || activeAudioQuote.audioMood;
 
   useEffect(() => {
     if (audioEnabled) {
-      ambientAudio.setMood(effectiveAudioMood);
+      ambientAudio.setQuoteAudio(activeAudioQuote, manualAudioMood);
     }
-  }, [audioEnabled, effectiveAudioMood]);
+  }, [audioEnabled, activeAudioQuote, manualAudioMood]);
 
   // Track active card via IntersectionObserver on vertical snap deck
   useEffect(() => {
@@ -310,14 +358,26 @@ export default function App() {
       setAudioEnabled(false);
       notify('Ambient audio muted.');
     } else {
-      const started = await ambientAudio.play(effectiveAudioMood);
+      const started = await ambientAudio.play(
+        effectiveAudioMood,
+        manualAudioMood
+          ? undefined
+          : {
+              customUrl: activeAudioQuote.customAudioUrl,
+              customization: activeAudioQuote.audioCustomization,
+            }
+      );
       if (started) {
         setAudioEnabled(true);
         const moodMeta = AUDIO_MOODS.find((m) => m.id === effectiveAudioMood);
-        notify(`Playing ${moodMeta?.label || 'ambient loop'}.`);
+        notify(
+          !manualAudioMood && activeAudioQuote.customAudioTitle
+            ? `Playing ${activeAudioQuote.customAudioTitle}.`
+            : `Playing ${moodMeta?.label || 'ambient loop'}.`
+        );
       }
     }
-  }, [audioEnabled, effectiveAudioMood, notify]);
+  }, [audioEnabled, effectiveAudioMood, manualAudioMood, activeAudioQuote, notify]);
 
   const handleSelectAudioMood = useCallback(
     async (mood: AudioMood) => {
@@ -488,22 +548,60 @@ export default function App() {
     [userState.collections]
   );
 
+  const handleAdminSavePost = async (quote: QuoteCard) => {
+    const isUpdate = remoteIdSet.has(quote.id) || isSeededQuoteId(quote.id);
+    await upsertQuote(quote);
+    notify(isUpdate ? 'Post updated in Firestore.' : 'New post published to feed.');
+  };
+
+  const handleAdminToggleHide = async (quote: QuoteCard) => {
+    await upsertQuote({ ...quote, isHidden: !quote.isHidden });
+    notify(quote.isHidden ? 'Post restored to feed.' : 'Post hidden from feed.');
+  };
+
+  const handleAdminDeleteOrReset = async (quote: QuoteCard) => {
+    await deleteQuoteDoc(quote.id);
+    notify(
+      quote.isCustom
+        ? 'Custom post deleted.'
+        : 'Seeded post restored to original.'
+    );
+  };
+
+  const handleExitAdminToFeed = (targetQuoteId?: string) => {
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('view')) {
+        url.searchParams.delete('view');
+        window.history.replaceState({}, '', url.toString());
+      }
+    }
+    setActiveMood('for-you');
+    navigateToView('feed');
+    if (targetQuoteId) {
+      window.setTimeout(() => {
+        const idx = feedQuotes.findIndex((q) => q.id === targetQuoteId);
+        if (idx >= 0) scrollToCard(idx);
+      }, 280);
+    }
+  };
+
   const moodCounts = useMemo(() => {
     const counts: Record<MoodKey, number> = {
-      'for-you': CURATED_QUOTES.length,
+      'for-you': activeQuotes.length,
       motivated: 0,
       heartbroken: 0,
       petty: 0,
       cozy: 0,
       villain: 0,
     };
-    CURATED_QUOTES.forEach((q) => {
+    activeQuotes.forEach((q) => {
       q.moods.forEach((m) => {
         counts[m] += 1;
       });
     });
     return counts;
-  }, []);
+  }, [activeQuotes]);
 
   const upNextQuotes = useMemo(() => {
     if (feedQuotes.length <= 1) return [];
@@ -530,7 +628,8 @@ export default function App() {
             : 'min-h-dvh'
         }`}
       >
-        {/* Desktop Top Bar — Strict 3-Zone Contract */}
+        {/* Desktop Top Bar — Strict 3-Zone Contract (hidden in Admin studio) */}
+        {activeView !== 'admin' && (
         <header className="sticky top-0 z-30 hidden h-16 items-center justify-between gap-8 border-b border-[#E5E3DC] bg-[#F8F7F4]/88 px-8 backdrop-blur-xl lg:flex dark:border-[#1A1A22] dark:bg-[#070709]/88">
           {/* Zone 1: Single-line Brand Wordmark */}
           <button
@@ -646,6 +745,7 @@ export default function App() {
             </motion.button>
           </div>
         </header>
+        )}
 
         {/* Mobile & Tablet Compact Top Strip (keeps aggregate sticky <= 15% viewport height) */}
         <AnimatePresence initial={false}>
@@ -1108,7 +1208,7 @@ export default function App() {
                     </h2>
                     <div className="mt-3 space-y-2.5">
                       {upNextQuotes.map(({ quote, index }) => {
-                        const art = ARTWORKS[quote.artworkId] || ARTWORKS.rainy_tokyo;
+                        const art = resolveQuoteArtwork(quote);
                         return (
                           <button
                             key={quote.id}
@@ -1186,6 +1286,7 @@ export default function App() {
               exit="exit"
             >
               <CollectionsView
+                quotes={allQuotes}
                 collections={userState.collections}
                 reduceMotion={userState.reduceMotion}
                 userReactions={userState.userReactions}
@@ -1203,9 +1304,40 @@ export default function App() {
               />
             </motion.div>
           )}
+          {activeView === 'admin' && (
+            <motion.div
+              key="view-admin"
+              custom={viewDirection}
+              variants={PAGE_VARIANTS}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+            >
+              <AdminView
+                allQuotes={allQuotes}
+                remoteIdSet={remoteIdSet}
+                reportedIssues={userState.reportedIssues}
+                availableShows={availableShows}
+                reduceMotion={userState.reduceMotion}
+                audioEnabled={audioEnabled}
+                userReactions={userState.userReactions}
+                onToggleAudio={() => void handleToggleAudio()}
+                onToggleReaction={handleToggleReaction}
+                onSavePost={handleAdminSavePost}
+                onToggleHidePost={handleAdminToggleHide}
+                onDeleteOrResetPost={handleAdminDeleteOrReset}
+                onExitToFeed={handleExitAdminToFeed}
+                onOpenSave={(q) => setSaveTarget(q)}
+                onOpenShare={(q) => setShareTarget(q)}
+                onOpenSource={(q) => setSourceTarget(q)}
+                onNotify={notify}
+              />
+            </motion.div>
+          )}
         </AnimatePresence>
 
         {/* Mobile Fixed Bottom Dock (<1024px) with Futuristic Luminous Tab Capsule */}
+        {activeView !== 'admin' && (
         <nav
           aria-label="Mobile navigation"
           className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-[#E5E3DC]/90 bg-[#F8F7F4]/88 backdrop-blur-2xl lg:hidden dark:border-white/[0.08] dark:bg-[#070709]/88"
@@ -1339,6 +1471,7 @@ export default function App() {
             </motion.button>
           </div>
         </nav>
+        )}
 
         {/* Mobile Preferences Bottom Sheet */}
         <AnimatePresence>
@@ -1480,6 +1613,7 @@ export default function App() {
               isFirstVisit={!userState.hasCompletedOnboarding}
               initialShows={userState.favoriteShows}
               initialMoods={userState.favoriteMoods}
+              availableShows={availableShows}
               onComplete={handleCompleteOnboarding}
               onDismiss={handleDismissOnboarding}
             />

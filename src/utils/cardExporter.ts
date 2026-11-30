@@ -1,4 +1,4 @@
-import { ARTWORKS } from '../data/catalog';
+import { resolveQuoteArtwork } from './artworkResolver';
 import type { ExportFormatSpec, QuoteCard } from '../types';
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -47,7 +47,7 @@ export async function renderQuoteCardToBlob(
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  const artwork = ARTWORKS[quote.artworkId] || ARTWORKS.rainy_tokyo;
+  const artwork = resolveQuoteArtwork(quote);
   const isSquare = format.width === format.height;
 
   // 1. Background illustration or graceful gradient fallback

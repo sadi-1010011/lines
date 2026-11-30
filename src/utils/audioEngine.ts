@@ -1,4 +1,4 @@
-import type { AudioMood } from '../types';
+import type { AudioCustomization, AudioMood, QuoteCard } from '../types';
 
 interface ChordProgression {
   chords: number[][];
@@ -8,6 +8,11 @@ interface ChordProgression {
   detuneCents: number;
   rainLevel: number;
   subOctave: boolean;
+}
+
+export interface AudioPlayOptions {
+  customUrl?: string;
+  customization?: AudioCustomization;
 }
 
 const MOOD_PROFILES: Record<AudioMood, ChordProgression> = {
@@ -95,8 +100,11 @@ class AmbientAudioEngine {
   private noiseGain: GainNode | null = null;
   private stepTimer: number | null = null;
   private currentMood: AudioMood = 'rain-rhodes';
+  private currentCustomUrl: string | undefined = undefined;
+  private currentCustomization: AudioCustomization | undefined = undefined;
   private chordIndex = 0;
   private isPlaying = false;
+  private customAudioEl: HTMLAudioElement | null = null;
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -113,12 +121,42 @@ class AmbientAudioEngine {
     return this.ctx;
   }
 
+  private stopCustomAudioElement(): void {
+    if (this.customAudioEl) {
+      try {
+        this.customAudioEl.pause();
+        this.customAudioEl.src = '';
+      } catch {
+        // Ignore cleanup errors
+      }
+      this.customAudioEl = null;
+    }
+  }
+
+  private stopSynthLayers(): void {
+    if (this.stepTimer !== null) {
+      window.clearTimeout(this.stepTimer);
+      this.stepTimer = null;
+    }
+    if (this.ctx && this.masterGain) {
+      const now = this.ctx.currentTime;
+      this.masterGain.gain.cancelScheduledValues(now);
+      this.masterGain.gain.setValueAtTime(
+        Math.max(0.0001, this.masterGain.gain.value),
+        now
+      );
+      this.masterGain.gain.linearRampToValueAtTime(0.0001, now + 0.35);
+    }
+    this.stopRainTexture();
+  }
+
   private startRainTexture(level: number): void {
     const ctx = this.ctx;
     const master = this.masterGain;
     if (!ctx || !master) return;
 
     this.stopRainTexture();
+    if (level <= 0.001) return;
 
     const bufferSize = ctx.sampleRate * 3;
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
@@ -126,7 +164,6 @@ class AmbientAudioEngine {
     let lastOut = 0;
     for (let i = 0; i < bufferSize; i++) {
       const white = Math.random() * 2 - 1;
-      // Soft pink/brown noise blend for gentle rain ambience
       data[i] = (lastOut + 0.04 * white) / 1.04;
       lastOut = data[i];
       data[i] *= 2.4;
@@ -175,24 +212,27 @@ class AmbientAudioEngine {
   }
 
   private scheduleChord(): void {
-    if (!this.isPlaying || !this.ctx || !this.masterGain) return;
+    if (!this.isPlaying || this.currentCustomUrl || !this.ctx || !this.masterGain) return;
 
     const profile = MOOD_PROFILES[this.currentMood];
+    const custom = this.currentCustomization;
+    const duration = custom?.stepSeconds ?? profile.stepSeconds;
+    const filterHz = custom?.filterHz ?? profile.filterHz;
+
     const chord = profile.chords[this.chordIndex % profile.chords.length];
     this.chordIndex = (this.chordIndex + 1) % profile.chords.length;
 
     const now = this.ctx.currentTime;
-    const duration = profile.stepSeconds;
 
     const chordFilter = this.ctx.createBiquadFilter();
     chordFilter.type = 'lowpass';
-    chordFilter.frequency.setValueAtTime(profile.filterHz, now);
+    chordFilter.frequency.setValueAtTime(filterHz, now);
     chordFilter.Q.setValueAtTime(0.6, now);
 
     const chordGain = this.ctx.createGain();
     chordGain.gain.setValueAtTime(0.0001, now);
     chordGain.gain.linearRampToValueAtTime(0.095, now + 0.85);
-    chordGain.gain.setValueAtTime(0.082, now + duration - 0.9);
+    chordGain.gain.setValueAtTime(0.082, now + Math.max(0.95, duration - 0.9));
     chordGain.gain.linearRampToValueAtTime(0.0001, now + duration + 0.45);
 
     chordFilter.connect(chordGain);
@@ -235,19 +275,56 @@ class AmbientAudioEngine {
     }, duration * 1000);
   }
 
-  public async play(mood: AudioMood): Promise<boolean> {
+  public async play(mood: AudioMood, options?: AudioPlayOptions): Promise<boolean> {
+    const customUrl = options?.customUrl?.trim() || undefined;
+    const customization = options?.customization;
+    const targetVolume = Math.min(1, Math.max(0.05, customization?.volume ?? 0.85));
+
+    const sameConfig =
+      this.isPlaying &&
+      this.currentMood === mood &&
+      this.currentCustomUrl === customUrl &&
+      JSON.stringify(this.currentCustomization || {}) ===
+        JSON.stringify(customization || {});
+
+    if (sameConfig) {
+      return true;
+    }
+
+    this.currentMood = mood;
+    this.currentCustomUrl = customUrl;
+    this.currentCustomization = customization;
+    this.isPlaying = true;
+
+    if (customUrl && typeof Audio !== 'undefined') {
+      this.stopSynthLayers();
+      this.stopCustomAudioElement();
+
+      try {
+        const audio = new Audio(customUrl);
+        audio.loop = true;
+        audio.crossOrigin = 'anonymous';
+        audio.volume = targetVolume;
+        this.customAudioEl = audio;
+        await audio.play();
+        return true;
+      } catch {
+        // Fallback smoothly to procedural synth mood if custom track fails
+        this.stopCustomAudioElement();
+        this.currentCustomUrl = undefined;
+      }
+    } else {
+      this.stopCustomAudioElement();
+    }
+
     const ctx = this.ensureContext();
-    if (!ctx || !this.masterGain) return false;
+    if (!ctx || !this.masterGain) {
+      this.isPlaying = false;
+      return false;
+    }
 
     if (ctx.state === 'suspended') {
       await ctx.resume();
-    }
-
-    const moodChanged = this.currentMood !== mood;
-    this.currentMood = mood;
-
-    if (this.isPlaying && !moodChanged) {
-      return true;
     }
 
     if (this.stepTimer !== null) {
@@ -255,7 +332,6 @@ class AmbientAudioEngine {
       this.stepTimer = null;
     }
 
-    this.isPlaying = true;
     this.chordIndex = 0;
 
     const now = ctx.currentTime;
@@ -264,23 +340,47 @@ class AmbientAudioEngine {
       Math.max(0.0001, this.masterGain.gain.value),
       now
     );
-    this.masterGain.gain.linearRampToValueAtTime(0.85, now + 0.75);
+    this.masterGain.gain.linearRampToValueAtTime(targetVolume, now + 0.75);
 
-    this.startRainTexture(MOOD_PROFILES[mood].rainLevel);
+    const rainLevel = customization?.rainLevel ?? MOOD_PROFILES[mood].rainLevel;
+    this.startRainTexture(rainLevel);
     this.scheduleChord();
     return true;
   }
 
-  public setMood(mood: AudioMood): void {
-    if (this.currentMood === mood) return;
+  public setMood(mood: AudioMood, options?: AudioPlayOptions): void {
     this.currentMood = mood;
+    this.currentCustomUrl = options?.customUrl?.trim() || undefined;
+    this.currentCustomization = options?.customization;
     if (this.isPlaying) {
-      void this.play(mood);
+      void this.play(mood, options);
+    }
+  }
+
+  public setQuoteAudio(
+    quote: Pick<QuoteCard, 'audioMood' | 'customAudioUrl' | 'audioCustomization'>,
+    manualMood?: AudioMood | null
+  ): void {
+    const mood = manualMood || quote.audioMood;
+    const options: AudioPlayOptions | undefined = manualMood
+      ? undefined
+      : {
+          customUrl: quote.customAudioUrl,
+          customization: quote.audioCustomization,
+        };
+    if (this.isPlaying) {
+      void this.play(mood, options);
+    } else {
+      this.currentMood = mood;
+      this.currentCustomUrl = options?.customUrl;
+      this.currentCustomization = options?.customization;
     }
   }
 
   public stop(): void {
     this.isPlaying = false;
+    this.stopCustomAudioElement();
+
     if (this.stepTimer !== null) {
       window.clearTimeout(this.stepTimer);
       this.stepTimer = null;

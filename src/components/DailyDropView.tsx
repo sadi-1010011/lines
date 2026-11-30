@@ -7,7 +7,7 @@ import {
   Share2,
   ShieldCheck,
 } from 'lucide-react';
-import { ARTWORKS } from '../data/catalog';
+import { resolveQuoteArtwork } from '../utils/artworkResolver';
 import type { QuoteCard, ReactionKey, StreakState } from '../types';
 import { getIsoWeekKey, getRecentSevenDays } from '../utils/storage';
 import { QuoteCardFrame } from './QuoteCardFrame';
@@ -47,7 +47,7 @@ export function DailyDropView({
     day: 'numeric',
   }).format(new Date());
 
-  const artwork = ARTWORKS[quote.artworkId] || ARTWORKS.rainy_tokyo;
+  const artwork = resolveQuoteArtwork(quote);
   const thisWeek = getIsoWeekKey();
   const freezeAvailable = streak.freezeUsedWeek !== thisWeek;
   const recentDays = getRecentSevenDays();

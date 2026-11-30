@@ -1,0 +1,175 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: quotes
+// Document ID: {quoteId}
+// Fields:
+//   Required:
+//     - id: string (1..128 chars, immutable on update)
+//     - text: string (1..500 chars)
+//     - character: string (1..120 chars)
+//     - show: string (1..120 chars)
+//     - season: string (0..40 chars)
+//     - episode: string (0..40 chars)
+//     - episodeTitle: string (0..160 chars)
+//     - timestamp: string (0..30 chars)
+//     - verified: bool
+//     - moods: list (1..5 items, allowed SpecificMood values)
+//     - artworkId: string (1..60 chars)
+//     - typographyStyle: string ('editorial-serif' | 'bold-sans' | 'italic-whisper' | 'sharp-villain')
+//     - textPosition: string ('upper' | 'center' | 'lower')
+//     - audioMood: string ('rain-rhodes' | 'midnight-piano' | 'cinematic-swell' | 'villain-pulse' | 'cozy-lofi')
+//     - dropNote: string (0..240 chars)
+//     - baseReactions: map ({ cry: number >= 0, fire: number >= 0, skull: number >= 0 })
+//   Optional:
+//     - customArtworkUrl: string (0..2048 chars)
+//     - customArtworkTitle: string (0..120 chars)
+//     - customAccentHex: string (0..16 chars)
+//     - customAudioUrl: string (0..2048 chars)
+//     - customAudioTitle: string (0..120 chars)
+//     - audioCustomization: map (max 20 keys)
+//     - isCustom: bool
+//     - isHidden: bool
+//     - createdAt: string (0..64 chars, immutable on update if set)
+//     - updatedAt: string (0..64 chars)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function validStringLength(data, field, minLen, maxLen) {
+      return data[field] is string &&
+        data[field].size() >= minLen &&
+        data[field].size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isValidOptionalMap(data, field, maxKeys) {
+      return !(field in data) ||
+        (data[field] is map && data[field].size() <= maxKeys);
+    }
+
+    function isValidBaseReactions(reactions) {
+      return reactions is map &&
+        reactions.keys().hasAll(['cry', 'fire', 'skull']) &&
+        reactions.keys().hasOnly(['cry', 'fire', 'skull']) &&
+        reactions.cry is number && reactions.cry >= 0 &&
+        reactions.fire is number && reactions.fire >= 0 &&
+        reactions.skull is number && reactions.skull >= 0;
+    }
+
+    function areImmutableQuoteFieldsUnchanged() {
+      return request.resource.data.id == resource.data.id &&
+        (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidQuote(data) {
+      let requiredFields = [
+        'id', 'text', 'character', 'show', 'season', 'episode',
+        'episodeTitle', 'timestamp', 'verified', 'moods', 'artworkId',
+        'typographyStyle', 'textPosition', 'audioMood', 'dropNote',
+        'baseReactions'
+      ];
+      let allowedFields = [
+        'id', 'text', 'character', 'show', 'season', 'episode',
+        'episodeTitle', 'timestamp', 'verified', 'moods', 'artworkId',
+        'typographyStyle', 'textPosition', 'audioMood', 'dropNote',
+        'baseReactions',
+        'customArtworkUrl', 'customArtworkTitle', 'customAccentHex',
+        'customAudioUrl', 'customAudioTitle', 'audioCustomization',
+        'isCustom', 'isHidden', 'createdAt', 'updatedAt'
+      ];
+      let validMoods = ['motivated', 'heartbroken', 'petty', 'cozy', 'villain'];
+      let validTypography = ['editorial-serif', 'bold-sans', 'italic-whisper', 'sharp-villain'];
+      let validPositions = ['upper', 'center', 'lower'];
+      let validAudioMoods = ['rain-rhodes', 'midnight-piano', 'cinematic-swell', 'villain-pulse', 'cozy-lofi'];
+
+      return hasRequiredFields(requiredFields) &&
+        hasOnlyAllowedFields(allowedFields) &&
+        validStringLength(data, 'id', 1, 128) &&
+        validStringLength(data, 'text', 1, 500) &&
+        validStringLength(data, 'character', 1, 120) &&
+        validStringLength(data, 'show', 1, 120) &&
+        validStringLength(data, 'season', 0, 40) &&
+        validStringLength(data, 'episode', 0, 40) &&
+        validStringLength(data, 'episodeTitle', 0, 160) &&
+        validStringLength(data, 'timestamp', 0, 30) &&
+        data.verified is bool &&
+        data.moods is list &&
+        data.moods.size() >= 1 &&
+        data.moods.size() <= 5 &&
+        data.moods.hasOnly(validMoods) &&
+        validStringLength(data, 'artworkId', 1, 60) &&
+        data.typographyStyle is string &&
+        data.typographyStyle in validTypography &&
+        data.textPosition is string &&
+        data.textPosition in validPositions &&
+        data.audioMood is string &&
+        data.audioMood in validAudioMoods &&
+        validStringLength(data, 'dropNote', 0, 240) &&
+        isValidBaseReactions(data.baseReactions) &&
+        isValidOptionalString(data, 'customArtworkUrl', 2048) &&
+        isValidOptionalString(data, 'customArtworkTitle', 120) &&
+        isValidOptionalString(data, 'customAccentHex', 16) &&
+        isValidOptionalString(data, 'customAudioUrl', 2048) &&
+        isValidOptionalString(data, 'customAudioTitle', 120) &&
+        isValidOptionalMap(data, 'audioCustomization', 20) &&
+        isValidOptionalBool(data, 'isCustom') &&
+        isValidOptionalBool(data, 'isHidden') &&
+        isValidOptionalString(data, 'createdAt', 64) &&
+        isValidOptionalString(data, 'updatedAt', 64);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /quotes/{quoteId} {
+      // Public read for the quote feed
+      allow read: if true;
+
+      // Strict schema & type validation on create and update
+      allow create: if isValidQuote(request.resource.data);
+      allow update: if isValidQuote(request.resource.data) &&
+        areImmutableQuoteFieldsUnchanged();
+
+      // App uses a client passcode gate without Firebase Auth yet
+      allow delete: if true;
+    }
+
+    // Default deny all other collections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Bookmark, Check, Plus, X } from 'lucide-react';
-import { ARTWORKS } from '../data/catalog';
+import { resolveQuoteArtwork } from '../utils/artworkResolver';
 import type { Collection, QuoteCard } from '../types';
 
 interface CollectionSheetProps {
@@ -33,7 +33,7 @@ export function CollectionSheet({
 
   if (!quote) return null;
 
-  const artwork = ARTWORKS[quote.artworkId] || ARTWORKS.rainy_tokyo;
+  const artwork = resolveQuoteArtwork(quote);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();

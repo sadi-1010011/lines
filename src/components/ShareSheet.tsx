@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { Check, Copy, Download, Share2, X } from 'lucide-react';
-import { ARTWORKS, EXPORT_FORMATS } from '../data/catalog';
+import { EXPORT_FORMATS } from '../data/catalog';
+import { resolveQuoteArtwork } from '../utils/artworkResolver';
 import type { ExportFormatId, QuoteCard } from '../types';
 import {
   formatQuoteClipboardText,
@@ -31,7 +32,7 @@ export function ShareSheet({ quote, onClose, onNotify }: ShareSheetProps) {
 
   const format =
     EXPORT_FORMATS.find((f) => f.id === selectedFormatId) || EXPORT_FORMATS[0];
-  const artwork = ARTWORKS[quote.artworkId] || ARTWORKS.rainy_tokyo;
+  const artwork = resolveQuoteArtwork(quote);
   const isSquare = format.id === 'square';
   const isSharp = quote.typographyStyle === 'sharp-villain';
   const isSerif =

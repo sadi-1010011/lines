@@ -8,7 +8,8 @@ import {
   Share2,
   VolumeX,
 } from 'lucide-react';
-import { ARTWORKS, REACTIONS } from '../data/catalog';
+import { REACTIONS } from '../data/catalog';
+import { resolveQuoteArtwork } from '../utils/artworkResolver';
 import type { QuoteCard, ReactionKey } from '../types';
 import { AudioBars } from './AudioBars';
 
@@ -66,7 +67,7 @@ export function QuoteCardFrame({
   const [bursts, setBursts] = useState<BurstPoint[]>([]);
   const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
 
-  const artwork = ARTWORKS[quote.artworkId] || ARTWORKS.rainy_tokyo;
+  const artwork = resolveQuoteArtwork(quote);
   const words = quote.text.split(' ');
   const isLongQuote = quote.text.length > 92;
   const isVillainStyle = quote.typographyStyle === 'sharp-villain';

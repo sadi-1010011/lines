@@ -31,14 +31,18 @@ function daysBetween(dateStrA: string, dateStrB: string): number {
   return Math.round((utcB - utcA) / 86400000);
 }
 
-export function getDailyDropQuote(date: Date = new Date()): QuoteCard {
+export function getDailyDropQuote(
+  quotes: QuoteCard[] = CURATED_QUOTES,
+  date: Date = new Date()
+): QuoteCard {
+  const pool = quotes.length > 0 ? quotes : CURATED_QUOTES;
   const dateKey = getLocalDateString(date);
   let hash = 0;
   for (let i = 0; i < dateKey.length; i++) {
     hash = (hash * 31 + dateKey.charCodeAt(i)) >>> 0;
   }
-  const index = hash % CURATED_QUOTES.length;
-  return CURATED_QUOTES[index];
+  const index = hash % pool.length;
+  return pool[index];
 }
 
 export function getDefaultStreak(today: string = getLocalDateString()): StreakState {
