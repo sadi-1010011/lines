@@ -77,3 +77,32 @@ export async function uploadMediaFile(
     name: data.name || file.name,
   };
 }
+
+export function isUploadThingUrl(url: string): boolean {
+  return /\/f\/[^/?#]+/.test(url) && (url.includes('ufs.sh') || url.includes('utfs.io'));
+}
+
+export async function deleteUploadedMedia(url: string): Promise<void> {
+  if (!url || !isUploadThingUrl(url)) return;
+
+  const passcode =
+    getSessionAdminPasscode() || import.meta.env.VITE_ADMIN_PASSCODE || '';
+
+  const response = await fetch('/api/upload', {
+    method: 'DELETE',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-admin-passcode': passcode,
+    },
+    body: JSON.stringify({ url }),
+  });
+
+  const data = (await response.json().catch(() => ({}))) as {
+    deleted?: boolean;
+    error?: string;
+  };
+
+  if (!response.ok || !data.deleted) {
+    throw new Error(data.error || `Delete failed (${response.status}).`);
+  }
+}

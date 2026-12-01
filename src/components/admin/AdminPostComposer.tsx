@@ -24,7 +24,7 @@ import { resolveQuoteArtwork } from '../../utils/artworkResolver';
 import { ambientAudio } from '../../utils/audioEngine';
 import { generateQuoteId } from '../../utils/firebasePosts';
 import { MOOD_ACCENTS } from '../../utils/moodStyles';
-import { uploadMediaFile } from '../../utils/uploadMedia';
+import { deleteUploadedMedia, uploadMediaFile } from '../../utils/uploadMedia';
 import { QuoteCardFrame } from '../QuoteCardFrame';
 
 interface AdminPostComposerProps {
@@ -113,7 +113,9 @@ export function AdminPostComposer({
   });
 
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [isDeletingImage, setIsDeletingImage] = useState(false);
   const [isUploadingAudio, setIsUploadingAudio] = useState(false);
+  const [isDeletingAudio, setIsDeletingAudio] = useState(false);
   const [isAuditioning, setIsAuditioning] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -199,12 +201,16 @@ export function AdminPostComposer({
 
   const handleImageUpload = async (file: File | undefined) => {
     if (!file) return;
+    const previousUrl = customArtworkUrl;
     setIsUploadingImage(true);
     setErrorMsg(null);
     try {
       const uploaded = await uploadMediaFile(file, 'artwork');
       setCustomArtworkUrl(uploaded.url);
       setCustomArtworkTitle(uploaded.name);
+      if (previousUrl && previousUrl !== uploaded.url) {
+        void deleteUploadedMedia(previousUrl).catch(() => {});
+      }
       onNotify('Custom artwork uploaded via UploadThing.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Artwork upload failed.';
@@ -215,14 +221,37 @@ export function AdminPostComposer({
     }
   };
 
+  const handleRemoveImage = async () => {
+    if (!customArtworkUrl || isDeletingImage) return;
+    const targetUrl = customArtworkUrl;
+    setIsDeletingImage(true);
+    try {
+      await deleteUploadedMedia(targetUrl);
+      setCustomArtworkUrl('');
+      setCustomArtworkTitle('');
+      onNotify('Uploaded artwork deleted from UploadThing.');
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Could not delete uploaded image.';
+      setErrorMsg(msg);
+      onNotify(msg);
+    } finally {
+      setIsDeletingImage(false);
+    }
+  };
+
   const handleAudioUpload = async (file: File | undefined) => {
     if (!file) return;
+    const previousUrl = customAudioUrl;
     setIsUploadingAudio(true);
     setErrorMsg(null);
     try {
       const uploaded = await uploadMediaFile(file, 'audio');
       setCustomAudioUrl(uploaded.url);
       setCustomAudioTitle(uploaded.name);
+      if (previousUrl && previousUrl !== uploaded.url) {
+        void deleteUploadedMedia(previousUrl).catch(() => {});
+      }
       onNotify('Custom audio track uploaded via UploadThing.');
       if (isAuditioning) {
         void ambientAudio.play(audioMood, {
@@ -236,6 +265,25 @@ export function AdminPostComposer({
       onNotify(msg);
     } finally {
       setIsUploadingAudio(false);
+    }
+  };
+
+  const handleRemoveAudio = async () => {
+    if (!customAudioUrl || isDeletingAudio) return;
+    const targetUrl = customAudioUrl;
+    setIsDeletingAudio(true);
+    try {
+      await deleteUploadedMedia(targetUrl);
+      setCustomAudioUrl('');
+      setCustomAudioTitle('');
+      onNotify('Uploaded audio deleted from UploadThing.');
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Could not delete uploaded audio.';
+      setErrorMsg(msg);
+      onNotify(msg);
+    } finally {
+      setIsDeletingAudio(false);
     }
   };
 
@@ -605,6 +653,9 @@ export function AdminPostComposer({
               <p className="text-xs text-[#646470] dark:text-[#9A9AA6]">
                 Choose a scrim preset or upload your own image via UploadThing.
               </p>
+              <p className="font-code mt-1 text-[11px] text-[#8E8E98] dark:text-[#6E6E7C]">
+                JPG, PNG, WebP, or AVIF · max 6 MB (4.5 MB on Vercel)
+              </p>
             </div>
             <input
               ref={imageInputRef}
@@ -650,14 +701,16 @@ export function AdminPostComposer({
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setCustomArtworkUrl('');
-                  setCustomArtworkTitle('');
-                }}
+                disabled={isDeletingImage}
+                onClick={() => void handleRemoveImage()}
                 aria-label="Remove uploaded image"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#646470] hover:bg-black/5 hover:text-[#E11D48] dark:text-[#9A9AA6]"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#646470] hover:bg-black/5 hover:text-[#E11D48] disabled:opacity-50 dark:text-[#9A9AA6]"
               >
-                <Trash2 className="h-4 w-4" />
+                {isDeletingImage ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Trash2 className="h-4 w-4" />
+                )}
               </button>
             </div>
           )}
@@ -770,8 +823,8 @@ export function AdminPostComposer({
                   <div className="truncate text-xs font-medium">
                     {customAudioTitle || 'No custom music uploaded (using synth preset)'}
                   </div>
-                  <div className="text-[11px] text-[#646470] dark:text-[#9A9AA6]">
-                    MP3, WAV, OGG, or M4A up to 16 MB
+                  <div className="font-code text-[11px] text-[#646470] dark:text-[#9A9AA6]">
+                    MP3, WAV, OGG, M4A, or AAC · max 16 MB (4.5 MB on Vercel)
                   </div>
                 </div>
               </div>
@@ -790,13 +843,11 @@ export function AdminPostComposer({
                 {customAudioUrl && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setCustomAudioUrl('');
-                      setCustomAudioTitle('');
-                    }}
-                    className="min-h-[34px] rounded-lg px-2.5 text-xs text-[#646470] hover:text-[#E11D48] dark:text-[#9A9AA6]"
+                    disabled={isDeletingAudio}
+                    onClick={() => void handleRemoveAudio()}
+                    className="min-h-[34px] rounded-lg px-2.5 text-xs text-[#646470] hover:text-[#E11D48] disabled:opacity-50 dark:text-[#9A9AA6]"
                   >
-                    Remove
+                    {isDeletingAudio ? 'Deleting...' : 'Remove'}
                   </button>
                 )}
                 <button

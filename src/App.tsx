@@ -48,6 +48,7 @@ import {
   upsertQuote,
 } from './utils/firebasePosts';
 import { MOOD_ACCENTS } from './utils/moodStyles';
+import { deleteUploadedMedia } from './utils/uploadMedia';
 import {
   getDailyDropQuote,
   getIsoWeekKey,
@@ -560,10 +561,18 @@ export default function App() {
   };
 
   const handleAdminDeleteOrReset = async (quote: QuoteCard) => {
+    await Promise.allSettled([
+      quote.customArtworkUrl
+        ? deleteUploadedMedia(quote.customArtworkUrl)
+        : Promise.resolve(),
+      quote.customAudioUrl
+        ? deleteUploadedMedia(quote.customAudioUrl)
+        : Promise.resolve(),
+    ]);
     await deleteQuoteDoc(quote.id);
     notify(
       quote.isCustom
-        ? 'Custom post deleted.'
+        ? 'Custom post and uploaded media deleted.'
         : 'Seeded post restored to original.'
     );
   };

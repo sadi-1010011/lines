@@ -6,7 +6,7 @@ const app = express();
 const port = Number(process.env.PORT || 3000);
 const distDir = path.resolve(process.cwd(), 'dist');
 
-app.post('/api/upload', (req, res) => {
+app.all('/api/upload', (req, res) => {
   void handleUploadThingRequest(req, res);
 });
 

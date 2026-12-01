@@ -47,13 +47,23 @@ function readRequestBuffer(req: IncomingMessage, maxBytes: number): Promise<Buff
   });
 }
 
+function extractUploadThingKey(urlOrKey: string): string | null {
+  const trimmed = urlOrKey.trim();
+  if (!trimmed) return null;
+  if (!trimmed.includes('://') && !trimmed.includes('/')) {
+    return trimmed;
+  }
+  const match = trimmed.match(/\/f\/([^/?#]+)/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
 export async function handleUploadThingRequest(
   req: IncomingMessage,
   res: ServerResponse
 ): Promise<void> {
   ensureEnvLoaded();
 
-  if (req.method !== 'POST') {
+  if (req.method !== 'POST' && req.method !== 'DELETE') {
     sendJson(res, 405, { error: 'Method not allowed.' });
     return;
   }
@@ -69,6 +79,35 @@ export async function handleUploadThingRequest(
     sendJson(res, 500, {
       error: 'UPLOADTHING_TOKEN is not configured in .env.local.',
     });
+    return;
+  }
+
+  if (req.method === 'DELETE') {
+    try {
+      const buffer = await readRequestBuffer(req, 64 * 1024);
+      const rawBody = buffer.toString('utf8').trim();
+      const parsed = rawBody ? (JSON.parse(rawBody) as { url?: string; key?: string }) : {};
+      const fileKey = extractUploadThingKey(parsed.key || parsed.url || '');
+
+      if (!fileKey) {
+        sendJson(res, 400, { error: 'Missing valid UploadThing file key or URL.' });
+        return;
+      }
+
+      const utapi = new UTApi();
+      const result = await utapi.deleteFiles(fileKey);
+
+      if (!result.success) {
+        sendJson(res, 500, { error: 'UploadThing could not delete the file.' });
+        return;
+      }
+
+      sendJson(res, 200, { deleted: true, key: fileKey });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Unexpected delete error.';
+      sendJson(res, 500, { error: message });
+    }
     return;
   }
 
