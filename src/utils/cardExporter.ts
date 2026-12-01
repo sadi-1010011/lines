@@ -1,4 +1,5 @@
 import { resolveQuoteArtwork } from './artworkResolver';
+import { formatQuoteProvenance } from './quoteMeta';
 import type { ExportFormatSpec, QuoteCard } from '../types';
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
@@ -194,10 +195,11 @@ export async function renderQuoteCardToBlob(
   ctx.fillStyle = 'rgba(245, 244, 240, 0.88)';
   ctx.fillText(quote.show, padX, footerY);
 
+  const provenance = formatQuoteProvenance(quote);
   ctx.font = '400 21px "JetBrains Mono", monospace';
   ctx.fillStyle = 'rgba(245, 244, 240, 0.66)';
   ctx.fillText(
-    `${quote.season} · ${quote.episode} · ${quote.timestamp} · Verified`,
+    `${provenance.compactLine} · Verified`,
     padX,
     footerY + 36
   );
@@ -215,5 +217,6 @@ export async function renderQuoteCardToBlob(
 }
 
 export function formatQuoteClipboardText(quote: QuoteCard): string {
-  return `“${quote.text}”\n— ${quote.character}, ${quote.show} (${quote.season} ${quote.episode}, ${quote.timestamp})\nvia Lines`;
+  const provenance = formatQuoteProvenance(quote);
+  return `“${quote.text}”\n— ${quote.character}, ${quote.show} (${provenance.shareParen})\nvia Lines`;
 }

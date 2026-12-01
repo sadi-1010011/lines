@@ -2,16 +2,22 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, Sparkles, X } from 'lucide-react';
 import { FEATURED_SHOWS, MOODS } from '../data/catalog';
-import type { SpecificMood } from '../types';
+import type { QuoteCategory, SpecificMood } from '../types';
 import { MOOD_ACCENTS } from '../utils/moodStyles';
+import { QUOTE_CATEGORIES } from '../utils/quoteMeta';
 
 interface OnboardingModalProps {
   isOpen: boolean;
   isFirstVisit: boolean;
+  initialCategories?: QuoteCategory[];
   initialShows: string[];
   initialMoods: SpecificMood[];
   availableShows?: string[];
-  onComplete: (shows: string[], moods: SpecificMood[]) => void;
+  onComplete: (
+    shows: string[],
+    moods: SpecificMood[],
+    categories: QuoteCategory[]
+  ) => void;
   onDismiss: () => void;
 }
 
@@ -23,12 +29,15 @@ const SELECTABLE_MOODS = MOODS.filter(
 export function OnboardingModal({
   isOpen,
   isFirstVisit,
+  initialCategories = [],
   initialShows,
   initialMoods,
   availableShows = FEATURED_SHOWS,
   onComplete,
   onDismiss,
 }: OnboardingModalProps) {
+  const [selectedCategories, setSelectedCategories] =
+    useState<QuoteCategory[]>(initialCategories);
   const [selectedShows, setSelectedShows] = useState<string[]>(initialShows);
   const [selectedMoods, setSelectedMoods] = useState<SpecificMood[]>(initialMoods);
 
@@ -43,15 +52,27 @@ export function OnboardingModal({
 
   if (!isOpen) return null;
 
-  const totalPicked = selectedShows.length + selectedMoods.length;
+  const totalPicked =
+    selectedShows.length + selectedMoods.length + selectedCategories.length;
   const progressPct = Math.min(totalPicked / 3, 1) * 100;
 
   const pickedLabels = [
+    ...selectedCategories.map(
+      (key) => QUOTE_CATEGORIES.find((c) => c.key === key)?.shortLabel || key
+    ),
     ...selectedMoods.map(
       (key) => SELECTABLE_MOODS.find((m) => m.key === key)?.shortLabel || key
     ),
     ...selectedShows,
   ];
+
+  const toggleCategory = (category: QuoteCategory) => {
+    setSelectedCategories((prev) =>
+      prev.includes(category)
+        ? prev.filter((item) => item !== category)
+        : [...prev, category]
+    );
+  };
 
   const toggleShow = (show: string) => {
     setSelectedShows((prev) =>
@@ -66,7 +87,7 @@ export function OnboardingModal({
   };
 
   const handleConfirm = () => {
-    onComplete(selectedShows, selectedMoods);
+    onComplete(selectedShows, selectedMoods, selectedCategories);
   };
 
   return (
@@ -157,6 +178,40 @@ export function OnboardingModal({
 
         {/* Scrollable body */}
         <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:space-y-7 sm:px-8 sm:py-6">
+          {/* Formats section */}
+          <section className="mb-5">
+            <div className="flex items-baseline justify-between">
+              <h3 className="text-sm font-semibold">Formats</h3>
+              <span className="text-xs text-[#646470] dark:text-[#9A9AA6]">
+                Anime, films &amp; series
+              </span>
+            </div>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {QUOTE_CATEGORIES.map((cat) => {
+                const active = selectedCategories.includes(cat.key);
+                return (
+                  <motion.button
+                    key={cat.key}
+                    type="button"
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => toggleCategory(cat.key)}
+                    aria-pressed={active}
+                    className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-all duration-150 ${
+                      active
+                        ? 'border-[#E11D48] bg-[#E11D48]/10 text-[#121216] shadow-[0_4px_14px_rgba(225,29,72,0.1)] dark:bg-[#E11D48]/15 dark:text-[#F5F4F0]'
+                        : 'border-[#E5E3DC] bg-white text-[#121216] hover:border-[#C8C5BC] dark:border-[#23232C] dark:bg-[#13131A] dark:text-[#F5F4F0] dark:hover:border-[#3A3A48]'
+                    }`}
+                  >
+                    <span>{cat.label}</span>
+                    {active && (
+                      <Check className="h-3.5 w-3.5 shrink-0 text-[#E11D48] dark:text-[#FB7185]" />
+                    )}
+                  </motion.button>
+                );
+              })}
+            </div>
+          </section>
+
           {/* Moods section */}
           <section>
             <div className="flex items-baseline justify-between">
@@ -220,10 +275,10 @@ export function OnboardingModal({
             </div>
           </section>
 
-          {/* Shows section */}
+          {/* Shows & Films section */}
           <section>
             <div className="flex items-baseline justify-between">
-              <h3 className="text-sm font-semibold">Favorite shows</h3>
+              <h3 className="text-sm font-semibold">Favorite shows &amp; films</h3>
               <span className="text-xs text-[#646470] dark:text-[#9A9AA6]">
                 Curated library
               </span>

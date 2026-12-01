@@ -9,6 +9,7 @@ import {
 import { CURATED_QUOTES } from '../data/catalog';
 import { db } from '../lib/firebase';
 import type { QuoteCard } from '../types';
+import { normalizeQuoteCategory } from './quoteMeta';
 
 const QUOTES_COLLECTION = 'quotes';
 const CURATED_ID_SET = new Set(CURATED_QUOTES.map((q) => q.id));
@@ -34,7 +35,11 @@ export function mergeCatalogWithRemote(remoteQuotes: QuoteCard[]): QuoteCard[] {
   const customPosts: QuoteCard[] = [];
   remoteMap.forEach((q, id) => {
     if (!CURATED_ID_SET.has(id)) {
-      customPosts.push({ ...q, isCustom: true });
+      customPosts.push({
+        ...q,
+        category: normalizeQuoteCategory(q.category),
+        isCustom: true,
+      });
     }
   });
 
@@ -50,6 +55,7 @@ export function mergeCatalogWithRemote(remoteQuotes: QuoteCard[]): QuoteCard[] {
     return {
       ...seeded,
       ...override,
+      category: normalizeQuoteCategory(override.category ?? seeded.category),
       isCustom: false,
     };
   });
@@ -95,6 +101,7 @@ function sanitizeQuoteForFirestore(quote: QuoteCard): Record<string, unknown> {
     episodeTitle: quote.episodeTitle.trim(),
     timestamp: quote.timestamp.trim(),
     verified: Boolean(quote.verified),
+    category: normalizeQuoteCategory(quote.category),
     moods: quote.moods,
     artworkId: quote.artworkId,
     typographyStyle: quote.typographyStyle,
@@ -108,6 +115,7 @@ function sanitizeQuoteForFirestore(quote: QuoteCard): Record<string, unknown> {
     },
   };
 
+  if (quote.releaseYear?.trim()) payload.releaseYear = quote.releaseYear.trim();
   if (quote.customArtworkUrl) payload.customArtworkUrl = quote.customArtworkUrl;
   if (quote.customArtworkTitle) payload.customArtworkTitle = quote.customArtworkTitle;
   if (quote.customAccentHex) payload.customAccentHex = quote.customAccentHex;

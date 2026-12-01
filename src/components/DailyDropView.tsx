@@ -8,6 +8,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { resolveQuoteArtwork } from '../utils/artworkResolver';
+import { formatQuoteProvenance } from '../utils/quoteMeta';
 import type { QuoteCard, ReactionKey, StreakState } from '../types';
 import { getIsoWeekKey, getRecentSevenDays } from '../utils/storage';
 import { QuoteCardFrame } from './QuoteCardFrame';
@@ -114,7 +115,7 @@ export function DailyDropView({
           <div className="mt-4 rounded-2xl border border-[#E5E3DC] bg-white/75 p-5 backdrop-blur-md dark:border-[#23232C] dark:bg-[#111116]/85">
             <div className="flex items-center justify-between text-[11px] font-medium text-[#646470] dark:text-[#9A9AA6]">
               <span>Voice note from {quote.show}</span>
-              <span className="font-code">{quote.season} {quote.episode}</span>
+              <span className="font-code">{formatQuoteProvenance(quote).shortCode}</span>
             </div>
             <h1
               className="font-editorial mt-2 text-[1.65rem] leading-[1.18] font-semibold tracking-tight text-[#121216] sm:text-3xl dark:text-[#F5F4F0]"

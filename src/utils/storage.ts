@@ -1,5 +1,12 @@
 import { CURATED_QUOTES, STARTER_COLLECTIONS } from '../data/catalog';
-import type { QuoteCard, SpecificMood, StreakState, UserState } from '../types';
+import type {
+  QuoteCard,
+  QuoteCategory,
+  SpecificMood,
+  StreakState,
+  UserState,
+} from '../types';
+import { getQuoteCategory } from './quoteMeta';
 
 export const STORAGE_KEY = 'lines_app_state_v1';
 
@@ -64,6 +71,7 @@ export function getDefaultUserState(): UserState {
 
   return {
     hasCompletedOnboarding: false,
+    favoriteCategories: [],
     favoriteShows: [],
     favoriteMoods: [],
     collections: STARTER_COLLECTIONS,
@@ -167,6 +175,9 @@ export function loadUserState(): { state: UserState; freezeJustApplied: boolean 
 
     const state: UserState = {
       hasCompletedOnboarding: Boolean(parsed.hasCompletedOnboarding),
+      favoriteCategories: Array.isArray(parsed.favoriteCategories)
+        ? parsed.favoriteCategories
+        : [],
       favoriteShows: Array.isArray(parsed.favoriteShows) ? parsed.favoriteShows : [],
       favoriteMoods: Array.isArray(parsed.favoriteMoods) ? parsed.favoriteMoods : [],
       collections:
@@ -205,19 +216,26 @@ export function rankQuotesForUser(
   quotes: QuoteCard[],
   favoriteShows: string[],
   favoriteMoods: SpecificMood[],
-  dailyDropId: string
+  dailyDropId: string,
+  favoriteCategories: QuoteCategory[] = []
 ): QuoteCard[] {
-  if (favoriteShows.length === 0 && favoriteMoods.length === 0) {
+  if (
+    favoriteShows.length === 0 &&
+    favoriteMoods.length === 0 &&
+    favoriteCategories.length === 0
+  ) {
     return quotes;
   }
 
   const showSet = new Set(favoriteShows);
   const moodSet = new Set(favoriteMoods);
+  const categorySet = new Set(favoriteCategories);
 
   return [...quotes].sort((a, b) => {
     const score = (q: QuoteCard) => {
       let pts = 0;
       if (showSet.has(q.show)) pts += 4;
+      if (categorySet.has(getQuoteCategory(q))) pts += 1.5;
       q.moods.forEach((m) => {
         if (moodSet.has(m)) pts += 2.5;
       });

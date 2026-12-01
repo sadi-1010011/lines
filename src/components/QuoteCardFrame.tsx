@@ -10,6 +10,11 @@ import {
 } from 'lucide-react';
 import { REACTIONS } from '../data/catalog';
 import { resolveQuoteArtwork } from '../utils/artworkResolver';
+import {
+  formatQuoteProvenance,
+  getCategoryMeta,
+  getQuoteCategory,
+} from '../utils/quoteMeta';
 import type { QuoteCard, ReactionKey } from '../types';
 import { AudioBars } from './AudioBars';
 
@@ -68,6 +73,7 @@ export function QuoteCardFrame({
   const lastTapRef = useRef<{ time: number; x: number; y: number } | null>(null);
 
   const artwork = resolveQuoteArtwork(quote);
+  const provenance = formatQuoteProvenance(quote);
   const words = quote.text.split(' ');
   const isLongQuote = quote.text.length > 92;
   const isVillainStyle = quote.typographyStyle === 'sharp-villain';
@@ -273,8 +279,17 @@ export function QuoteCardFrame({
               </span>
             </>
           )}
-          <span className="truncate max-w-[168px] sm:max-w-[235px] font-medium">
+          <span className="truncate max-w-[140px] sm:max-w-[195px] font-medium">
             {quote.show}
+          </span>
+          <span
+            aria-hidden="true"
+            className="text-[#F5F4F0]/35"
+          >
+            ·
+          </span>
+          <span className="shrink-0 text-[10px] font-medium text-[#F5F4F0]/65">
+            {getCategoryMeta(getQuoteCategory(quote)).shortLabel}
           </span>
           {feedPosition && feedPosition.total > 1 && (
             <span className="font-code shrink-0 text-[10px] text-[#F5F4F0]/55 md:hidden">
@@ -518,20 +533,30 @@ export function QuoteCardFrame({
             onClick={() => onOpenSource(quote)}
             className="group flex min-h-[44px] min-w-0 flex-1 flex-col items-start justify-center text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E11D48]"
           >
-            <span className="flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-medium text-[#F5F4F0]/92 group-hover:text-white">
-              <span className="truncate max-w-[165px] sm:max-w-none">{quote.show}</span>
-              <span aria-hidden="true" className="text-white/40">
-                ·
+            <span className="flex max-w-full flex-nowrap items-center gap-x-1.5 text-xs font-medium text-[#F5F4F0]/92 group-hover:text-white">
+              <span className="truncate max-w-[130px] sm:max-w-[220px]">
+                {quote.show}
               </span>
-              <span className="font-code text-[11px] text-[#F5F4F0]/78">
-                {quote.season} {quote.episode}
-              </span>
-              <span aria-hidden="true" className="text-white/40">
-                ·
-              </span>
-              <span className="font-code text-[11px] text-[#F5F4F0]/78">
-                {quote.timestamp}
-              </span>
+              {provenance.shortCode && (
+                <>
+                  <span aria-hidden="true" className="shrink-0 text-white/40">
+                    ·
+                  </span>
+                  <span className="font-code shrink-0 text-[11px] text-[#F5F4F0]/78">
+                    {provenance.shortCode}
+                  </span>
+                </>
+              )}
+              {quote.timestamp && (
+                <>
+                  <span aria-hidden="true" className="shrink-0 text-white/40">
+                    ·
+                  </span>
+                  <span className="font-code shrink-0 text-[11px] text-[#F5F4F0]/78">
+                    {quote.timestamp}
+                  </span>
+                </>
+              )}
             </span>
             <span className="mt-1 flex items-center gap-1.5 text-[11px] text-[#F5F4F0]/68 transition-colors group-hover:text-[#F5F4F0]/92">
               {quote.verified && (

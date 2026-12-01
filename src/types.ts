@@ -1,3 +1,12 @@
+export type QuoteCategory =
+  | 'anime'
+  | 'movies'
+  | 'series'
+  | 'animated-films'
+  | 'web-series';
+
+export type CategoryFilter = 'all' | QuoteCategory;
+
 export type MoodKey =
   | 'for-you'
   | 'motivated'
@@ -57,6 +66,8 @@ export interface QuoteCard {
   episodeTitle: string;
   timestamp: string;
   verified: boolean;
+  category?: QuoteCategory;
+  releaseYear?: string;
   moods: SpecificMood[];
   artworkId: string;
   typographyStyle: TypographyStyle;
@@ -104,6 +115,7 @@ export interface SourceReport {
 
 export interface UserState {
   hasCompletedOnboarding: boolean;
+  favoriteCategories: QuoteCategory[];
   favoriteShows: string[];
   favoriteMoods: SpecificMood[];
   collections: Collection[];

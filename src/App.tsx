@@ -31,13 +31,20 @@ import { AUDIO_MOODS, CURATED_QUOTES, FEATURED_SHOWS, MOODS } from './data/catal
 import type {
   AppView,
   AudioMood,
+  CategoryFilter,
   Collection,
   MoodKey,
   QuoteCard,
+  QuoteCategory,
   ReactionKey,
   SpecificMood,
   UserState,
 } from './types';
+import {
+  CATEGORY_FILTERS,
+  formatQuoteProvenance,
+  getQuoteCategory,
+} from './utils/quoteMeta';
 import { resolveQuoteArtwork } from './utils/artworkResolver';
 import { ambientAudio } from './utils/audioEngine';
 import {
@@ -100,6 +107,7 @@ export default function App() {
   const [remoteQuotes, setRemoteQuotes] = useState<QuoteCard[]>([]);
   const [viewDirection, setViewDirection] = useState(1);
   const [activeMood, setActiveMood] = useState<MoodKey>('for-you');
+  const [activeCategory, setActiveCategory] = useState<CategoryFilter>('all');
   const [activeIndex, setActiveIndex] = useState(0);
   const [hasScrolledFeed, setHasScrolledFeed] = useState(false);
 
@@ -236,17 +244,30 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [mobilePrefsOpen]);
 
-  // Build ordered feed based on active mood + taste onboarding picks
+  // Build ordered feed based on active category + mood + taste onboarding picks
+  const categoryScopedQuotes = useMemo(() => {
+    if (activeCategory === 'all') return activeQuotes;
+    return activeQuotes.filter((q) => getQuoteCategory(q) === activeCategory);
+  }, [activeQuotes, activeCategory]);
+
   const feedQuotes = useMemo(() => {
     const ranked = rankQuotesForUser(
-      activeQuotes,
+      categoryScopedQuotes,
       userState.favoriteShows,
       userState.favoriteMoods,
-      dailyDropQuote.id
+      dailyDropQuote.id,
+      userState.favoriteCategories
     );
     if (activeMood === 'for-you') return ranked;
     return ranked.filter((q) => q.moods.includes(activeMood));
-  }, [activeQuotes, activeMood, userState.favoriteShows, userState.favoriteMoods, dailyDropQuote.id]);
+  }, [
+    categoryScopedQuotes,
+    activeMood,
+    userState.favoriteShows,
+    userState.favoriteMoods,
+    userState.favoriteCategories,
+    dailyDropQuote.id,
+  ]);
 
   const safeActiveIndex = Math.min(activeIndex, Math.max(0, feedQuotes.length - 1));
   const currentQuote = feedQuotes[safeActiveIndex] || feedQuotes[0] || activeQuotes[0];
@@ -416,15 +437,21 @@ export default function App() {
     navigateToView('daily-drop');
   };
 
-  const handleCompleteOnboarding = (shows: string[], moods: SpecificMood[]) => {
+  const handleCompleteOnboarding = (
+    shows: string[],
+    moods: SpecificMood[],
+    categories: QuoteCategory[] = []
+  ) => {
     setUserState((prev) => ({
       ...prev,
       hasCompletedOnboarding: true,
+      favoriteCategories: categories,
       favoriteShows: shows,
       favoriteMoods: moods,
     }));
     setShowOnboarding(false);
     setActiveMood('for-you');
+    setActiveCategory('all');
     navigateToView('feed');
     setActiveIndex(0);
     window.requestAnimationFrame(() => {
@@ -433,7 +460,7 @@ export default function App() {
       }
     });
     notify(
-      shows.length + moods.length > 0
+      shows.length + moods.length + categories.length > 0
         ? 'Your For You feed is tuned.'
         : 'Welcome to Lines.'
     );
@@ -595,22 +622,45 @@ export default function App() {
     }
   };
 
+  const handleSelectCategory = (category: CategoryFilter) => {
+    setActiveCategory(category);
+    setActiveIndex(0);
+    if (feedContainerRef.current) {
+      feedContainerRef.current.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  };
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<CategoryFilter, number> = {
+      all: activeQuotes.length,
+      anime: 0,
+      movies: 0,
+      series: 0,
+      'animated-films': 0,
+      'web-series': 0,
+    };
+    activeQuotes.forEach((q) => {
+      counts[getQuoteCategory(q)] += 1;
+    });
+    return counts;
+  }, [activeQuotes]);
+
   const moodCounts = useMemo(() => {
     const counts: Record<MoodKey, number> = {
-      'for-you': activeQuotes.length,
+      'for-you': categoryScopedQuotes.length,
       motivated: 0,
       heartbroken: 0,
       petty: 0,
       cozy: 0,
       villain: 0,
     };
-    activeQuotes.forEach((q) => {
+    categoryScopedQuotes.forEach((q) => {
       q.moods.forEach((m) => {
         counts[m] += 1;
       });
     });
     return counts;
-  }, [activeQuotes]);
+  }, [categoryScopedQuotes]);
 
   const upNextQuotes = useMemo(() => {
     if (feedQuotes.length <= 1) return [];
@@ -764,40 +814,73 @@ export default function App() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              className="pt-safe shrink-0 z-30 flex min-h-[3rem] items-center gap-2 border-b border-[#E5E3DC] bg-[#F8F7F4]/90 px-3 backdrop-blur-xl lg:hidden dark:border-[#1A1A22] dark:bg-[#070709]/90"
+              className="pt-safe shrink-0 z-30 flex flex-col border-b border-[#E5E3DC] bg-[#F8F7F4]/90 backdrop-blur-xl lg:hidden dark:border-[#1A1A22] dark:bg-[#070709]/90"
             >
-              <span className="font-editorial pr-1.5 text-lg font-semibold tracking-tight whitespace-nowrap shrink-0">
-                Lines
-              </span>
-              <div className="no-scrollbar flex flex-1 items-center gap-1 overflow-x-auto py-1.5">
-                {MOODS.map((mood) => {
-                  const active = activeMood === mood.key;
-                  const accent = MOOD_ACCENTS[mood.key];
+              <div className="flex min-h-[2.75rem] items-center gap-2 px-3">
+                <span className="font-editorial pr-1.5 text-lg font-semibold tracking-tight whitespace-nowrap shrink-0">
+                  Lines
+                </span>
+                <div className="no-scrollbar flex flex-1 items-center gap-1 overflow-x-auto py-1">
+                  {MOODS.map((mood) => {
+                    const active = activeMood === mood.key;
+                    const accent = MOOD_ACCENTS[mood.key];
+                    return (
+                      <button
+                        key={mood.key}
+                        type="button"
+                        onClick={() => handleSelectMood(mood.key)}
+                        className={`relative flex min-h-[32px] items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                          active
+                            ? 'text-white'
+                            : 'text-[#646470] hover:text-[#121216] dark:text-[#9A9AA6] dark:hover:text-[#F5F4F0]'
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="mobile-mood-pill"
+                            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                            className="absolute inset-0 rounded-lg bg-[#E11D48] shadow-[0_4px_14px_rgba(225,29,72,0.35)]"
+                          />
+                        )}
+                        <span
+                          aria-hidden="true"
+                          className={`relative z-10 h-1.5 w-1.5 rounded-full ${
+                            active ? 'bg-white' : accent.dotClass
+                          }`}
+                        />
+                        <span className="relative z-10">{mood.shortLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="no-scrollbar flex items-center gap-1 overflow-x-auto border-t border-[#E5E3DC]/60 px-3 py-1 dark:border-[#1A1A22]/80">
+                {CATEGORY_FILTERS.map((cat) => {
+                  const active = activeCategory === cat.key;
                   return (
                     <button
-                      key={mood.key}
+                      key={cat.key}
                       type="button"
-                      onClick={() => handleSelectMood(mood.key)}
-                      className={`relative flex min-h-[34px] items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                      onClick={() => handleSelectCategory(cat.key)}
+                      className={`relative flex min-h-[28px] items-center gap-1 rounded-lg px-2.5 py-0.5 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 ${
                         active
-                          ? 'text-white'
+                          ? 'text-[#F5F4F0] dark:text-[#0B0B0F]'
                           : 'text-[#646470] hover:text-[#121216] dark:text-[#9A9AA6] dark:hover:text-[#F5F4F0]'
                       }`}
                     >
                       {active && (
                         <motion.span
-                          layoutId="mobile-mood-pill"
-                          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                          className="absolute inset-0 rounded-lg bg-[#E11D48] shadow-[0_4px_14px_rgba(225,29,72,0.35)]"
+                          layoutId="mobile-category-pill"
+                          transition={{ type: 'spring', stiffness: 440, damping: 34 }}
+                          className="absolute inset-0 rounded-lg bg-[#121216] shadow-sm dark:bg-[#F5F4F0]"
                         />
                       )}
-                      <span
-                        aria-hidden="true"
-                        className={`relative z-10 h-1.5 w-1.5 rounded-full ${
-                          active ? 'bg-white' : accent.dotClass
-                        }`}
-                      />
-                      <span className="relative z-10">{mood.shortLabel}</span>
+                      <span className="relative z-10">{cat.shortLabel}</span>
+                      {active && (
+                        <span className="relative z-10 font-code text-[10px] opacity-75">
+                          {categoryCounts[cat.key]}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -820,7 +903,43 @@ export default function App() {
             >
             {/* Left Studio Rail (Desktop) */}
             <aside className="hidden flex-col justify-between overflow-y-auto border-r border-[#E5E3DC] px-6 py-6 lg:flex dark:border-[#1A1A22]">
-              <div className="space-y-7">
+              <div className="space-y-6">
+                {/* Format / Category Filter */}
+                <section>
+                  <h2 className="text-xs font-semibold text-[#646470] dark:text-[#9A9AA6]">
+                    Formats
+                  </h2>
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {CATEGORY_FILTERS.map((cat) => {
+                      const active = activeCategory === cat.key;
+                      const count = categoryCounts[cat.key];
+                      return (
+                        <button
+                          key={cat.key}
+                          type="button"
+                          onClick={() => handleSelectCategory(cat.key)}
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                            active
+                              ? 'border-[#121216] bg-[#121216] text-[#F5F4F0] dark:border-[#F5F4F0] dark:bg-[#F5F4F0] dark:text-[#0B0B0F]'
+                              : 'border-[#E5E3DC] bg-white text-[#646470] hover:border-[#CFCBC0] hover:text-[#121216] dark:border-[#23232C] dark:bg-[#111116] dark:text-[#9A9AA6] dark:hover:text-[#F5F4F0]'
+                          }`}
+                        >
+                          <span>{cat.shortLabel}</span>
+                          <span
+                            className={`font-code text-[10px] ${
+                              active
+                                ? 'opacity-75'
+                                : 'text-[#8E8E98] dark:text-[#6E6E7C]'
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
                 {/* Mood Feeds */}
                 <section>
                   <h2 className="text-xs font-semibold text-[#646470] dark:text-[#9A9AA6]">
@@ -1022,10 +1141,10 @@ export default function App() {
                 style={{ background: currentArtwork.accentHex }}
               />
 
-              {/* Vertical snap-scroll container with mood-switch transition */}
+              {/* Vertical snap-scroll container with mood/category-switch transition */}
               <AnimatePresence mode="wait">
                 <motion.div
-                  key={activeMood}
+                  key={`${activeCategory}-${activeMood}`}
                   ref={handleFeedContainerRef}
                   initial={{ opacity: 0, scale: 0.985, filter: 'blur(4px)' }}
                   animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
@@ -1033,7 +1152,27 @@ export default function App() {
                   transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
                   className="no-scrollbar relative h-full w-full snap-y snap-mandatory overflow-y-auto md:aspect-[9/16] md:h-full md:max-h-[780px] md:w-auto md:max-w-[430px] md:rounded-2xl md:border md:border-[#E5E3DC] md:shadow-2xl dark:md:border-[#23232C]"
                 >
-                  {feedQuotes.map((quote, idx) => (
+                  {feedQuotes.length === 0 ? (
+                    <div className="flex h-full w-full flex-col items-center justify-center px-6 text-center">
+                      <p className="font-editorial text-lg font-medium text-[#121216] dark:text-[#F5F4F0]">
+                        No lines match this combination yet.
+                      </p>
+                      <p className="mt-1.5 text-xs text-[#646470] dark:text-[#9A9AA6]">
+                        Try switching moods or viewing all formats.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveMood('for-you');
+                          setActiveCategory('all');
+                        }}
+                        className="mt-4 min-h-[40px] rounded-xl bg-[#E11D48] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#BE123C]"
+                      >
+                        Reset filters
+                      </button>
+                    </div>
+                  ) : (
+                    feedQuotes.map((quote, idx) => (
                     <div
                       key={quote.id}
                       data-index={idx}
@@ -1064,7 +1203,8 @@ export default function App() {
                         onOpenSource={(q) => setSourceTarget(q)}
                       />
                     </div>
-                  ))}
+                    ))
+                  )}
                 </motion.div>
               </AnimatePresence>
 
@@ -1136,11 +1276,10 @@ export default function App() {
                     </div>
 
                     <div className="font-code text-xs text-[#646470] dark:text-[#9A9AA6]">
-                      {currentQuote.season} · {currentQuote.episode} ·{' '}
-                      {currentQuote.timestamp}
+                      {formatQuoteProvenance(currentQuote).compactLine}
                     </div>
                     <div className="text-xs text-[#646470] dark:text-[#9A9AA6]">
-                      Episode: {currentQuote.episodeTitle}
+                      {formatQuoteProvenance(currentQuote).detailLine}
                     </div>
 
                     <div className="flex items-center gap-2 pt-2">
@@ -1349,7 +1488,7 @@ export default function App() {
         {activeView !== 'admin' && (
         <nav
           aria-label="Mobile navigation"
-          className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-[#E5E3DC]/90 bg-[#F8F7F4]/88 backdrop-blur-2xl lg:hidden dark:border-white/[0.08] dark:bg-[#070709]/88"
+          className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-[#E5E3DC]/90 bg-[#F8F7F4]/90 shadow-[0_-8px_28px_rgba(0,0,0,0.06)] backdrop-blur-2xl lg:hidden dark:border-white/[0.08] dark:bg-[#070709]/90 dark:shadow-[0_-10px_32px_rgba(0,0,0,0.5)]"
         >
           <div className="grid h-14 grid-cols-4 items-center px-1">
             <motion.button
@@ -1518,6 +1657,38 @@ export default function App() {
                 </div>
 
                 <div className="space-y-4">
+                  <div>
+                    <p className="mb-2 text-xs font-medium text-[#646470] dark:text-[#9A9AA6]">
+                      Format filter
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {CATEGORY_FILTERS.map((cat) => {
+                        const active = activeCategory === cat.key;
+                        return (
+                          <motion.button
+                            key={cat.key}
+                            type="button"
+                            whileTap={{ scale: 0.96 }}
+                            onClick={() => {
+                              handleSelectCategory(cat.key);
+                              navigateToView('feed');
+                            }}
+                            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+                              active
+                                ? 'border-[#E11D48] bg-[#E11D48]/10 text-[#BE123C] dark:text-[#FB7185]'
+                                : 'border-[#E5E3DC] bg-white text-[#646470] dark:border-[#23232C] dark:bg-[#17171F] dark:text-[#9A9AA6]'
+                            }`}
+                          >
+                            <span>{cat.label}</span>
+                            <span className="font-code text-[10px] opacity-70">
+                              {categoryCounts[cat.key]}
+                            </span>
+                          </motion.button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-2 gap-2.5">
                     <motion.button
                       type="button"
@@ -1620,6 +1791,7 @@ export default function App() {
               key="onboarding-modal"
               isOpen={true}
               isFirstVisit={!userState.hasCompletedOnboarding}
+              initialCategories={userState.favoriteCategories}
               initialShows={userState.favoriteShows}
               initialMoods={userState.favoriteMoods}
               availableShows={availableShows}

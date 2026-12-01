@@ -15,6 +15,7 @@ import { ARTWORKS, MOODS } from '../data/catalog';
 import type { Collection, QuoteCard, ReactionKey, SpecificMood } from '../types';
 import { resolveQuoteArtwork } from '../utils/artworkResolver';
 import { MOOD_ACCENTS } from '../utils/moodStyles';
+import { formatQuoteProvenance } from '../utils/quoteMeta';
 import { QuoteCardFrame } from './QuoteCardFrame';
 
 interface CollectionsViewProps {
@@ -375,7 +376,7 @@ export function CollectionsView({
                             />
                             <span>{quote.character}</span>
                             <span className="font-code text-[11px] opacity-75">
-                              · {quote.season} {quote.episode}
+                              · {formatQuoteProvenance(quote).shortCode}
                             </span>
                           </div>
                         </div>

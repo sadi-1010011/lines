@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   CheckCircle2,
@@ -14,10 +15,21 @@ import {
   X,
 } from 'lucide-react';
 import { AUDIO_MOODS, MOODS } from '../../data/catalog';
-import type { MoodKey, QuoteCard, ReactionKey, SourceReport } from '../../types';
+import type {
+  CategoryFilter,
+  MoodKey,
+  QuoteCard,
+  ReactionKey,
+  SourceReport,
+} from '../../types';
 import { resolveQuoteArtwork } from '../../utils/artworkResolver';
 import { isSeededQuoteId } from '../../utils/firebasePosts';
 import { MOOD_ACCENTS } from '../../utils/moodStyles';
+import {
+  CATEGORY_FILTERS,
+  formatQuoteProvenance,
+  getQuoteCategory,
+} from '../../utils/quoteMeta';
 import { QuoteCardFrame } from '../QuoteCardFrame';
 
 type OriginFilter = 'all' | 'custom' | 'curated' | 'hidden' | 'flagged';
@@ -62,11 +74,21 @@ export function AdminPostList({
 }: AdminPostListProps) {
   const [search, setSearch] = useState('');
   const [moodFilter, setMoodFilter] = useState<MoodKey>('for-you');
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const [originFilter, setOriginFilter] = useState<OriginFilter>('all');
   const [sortBy, setSortBy] = useState<SortOption>('default');
   const [previewQuote, setPreviewQuote] = useState<QuoteCard | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!previewQuote) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPreviewQuote(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [previewQuote]);
 
   const reportCountByQuote = useMemo(() => {
     const map = new Map<string, number>();
@@ -79,6 +101,9 @@ export function AdminPostList({
   const filteredQuotes = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = quotes.filter((item) => {
+      if (categoryFilter !== 'all' && getQuoteCategory(item) !== categoryFilter) {
+        return false;
+      }
       if (moodFilter !== 'for-you' && !item.moods.includes(moodFilter)) {
         return false;
       }
@@ -112,7 +137,15 @@ export function AdminPostList({
       });
     }
     return list;
-  }, [quotes, search, moodFilter, originFilter, sortBy, reportCountByQuote]);
+  }, [
+    quotes,
+    search,
+    categoryFilter,
+    moodFilter,
+    originFilter,
+    sortBy,
+    reportCountByQuote,
+  ]);
 
   const handleToggleHide = async (quote: QuoteCard) => {
     setBusyId(quote.id);
@@ -213,6 +246,27 @@ export function AdminPostList({
             );
           })}
         </div>
+
+        {/* Category filter strip */}
+        <div className="no-scrollbar mt-2 flex items-center gap-1.5 overflow-x-auto pt-1">
+          {CATEGORY_FILTERS.map((cat) => {
+            const active = categoryFilter === cat.key;
+            return (
+              <button
+                key={cat.key}
+                type="button"
+                onClick={() => setCategoryFilter(cat.key)}
+                className={`inline-flex min-h-[30px] shrink-0 items-center rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap ${
+                  active
+                    ? 'border-[#121216] bg-[#121216] text-[#F5F4F0] dark:border-[#F5F4F0] dark:bg-[#F5F4F0] dark:text-[#0B0B0F]'
+                    : 'border-[#E5E3DC] bg-[#F8F7F4] text-[#646470] hover:text-[#121216] dark:border-[#252530] dark:bg-[#17171F] dark:text-[#9A9AA6] dark:hover:text-[#F5F4F0]'
+                }`}
+              >
+                {cat.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Results header */}
@@ -220,11 +274,15 @@ export function AdminPostList({
         <span className="font-code">
           Showing {filteredQuotes.length} of {quotes.length} posts
         </span>
-        {(search || moodFilter !== 'for-you' || originFilter !== 'all') && (
+        {(search ||
+          categoryFilter !== 'all' ||
+          moodFilter !== 'for-you' ||
+          originFilter !== 'all') && (
           <button
             type="button"
             onClick={() => {
               setSearch('');
+              setCategoryFilter('all');
               setMoodFilter('for-you');
               setOriginFilter('all');
             }}
@@ -353,7 +411,10 @@ export function AdminPostList({
                       <span>{quote.show}</span>
                       <span>·</span>
                       <span className="font-code text-[11px]">
-                        {quote.season} · {quote.episode} · {quote.timestamp}
+                        {formatQuoteProvenance(quote).compactLine}
+                      </span>
+                      <span className="rounded-md bg-black/5 px-1.5 py-0.5 text-[10px] font-medium text-[#646470] dark:bg-white/8 dark:text-[#9A9AA6]">
+                        {formatQuoteProvenance(quote).categoryLabel}
                       </span>
                     </div>
 
@@ -480,68 +541,72 @@ export function AdminPostList({
         </div>
       )}
 
-      {/* Full-card Preview Lightbox */}
-      <AnimatePresence>
-        {previewQuote && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Quote card preview"
-            onClick={() => setPreviewQuote(null)}
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.94, y: 16 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 12 }}
-              transition={{ type: 'spring', damping: 28, stiffness: 320 }}
-              className="relative aspect-[9/16] h-[82dvh] max-h-[720px] w-auto max-w-full overflow-hidden rounded-2xl border border-white/15 shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <button
-                type="button"
+      {/* Full-card Preview Lightbox (portaled to document.body so ancestor transforms/filters never trap position:fixed) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {previewQuote && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Quote card preview"
                 onClick={() => setPreviewQuote(null)}
-                aria-label="Close preview"
-                className="absolute top-3 right-3 z-40 flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-md ring-1 ring-white/20 hover:bg-black/80"
               >
-                <X className="h-4 w-4" />
-              </button>
-
-              {!previewQuote.isHidden && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const id = previewQuote.id;
-                    setPreviewQuote(null);
-                    onJumpToFeed(id);
-                  }}
-                  className="absolute top-3 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[#E11D48] px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg hover:bg-[#BE123C]"
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.94, y: 16 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.95, y: 12 }}
+                  transition={{ type: 'spring', damping: 28, stiffness: 320 }}
+                  className="relative aspect-[9/16] h-[82dvh] max-h-[720px] w-auto max-w-full overflow-hidden rounded-2xl border border-white/15 shadow-2xl"
+                  onClick={(e) => e.stopPropagation()}
                 >
-                  Open in Feed
-                </button>
-              )}
+                  <button
+                    type="button"
+                    onClick={() => setPreviewQuote(null)}
+                    aria-label="Close preview"
+                    className="absolute top-3 right-3 z-40 flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur-md ring-1 ring-white/20 hover:bg-black/80"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
 
-              <QuoteCardFrame
-                quote={previewQuote}
-                isActive={true}
-                reduceMotion={reduceMotion}
-                isSaved={false}
-                activeReactions={userReactions[previewQuote.id] || []}
-                audioEnabled={audioEnabled}
-                onToggleAudio={onToggleAudio}
-                onToggleReaction={onToggleReaction}
-                onOpenSave={onOpenSave}
-                onOpenShare={onOpenShare}
-                onOpenSource={onOpenSource}
-              />
-            </motion.div>
-          </motion.div>
+                  {!previewQuote.isHidden && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const id = previewQuote.id;
+                        setPreviewQuote(null);
+                        onJumpToFeed(id);
+                      }}
+                      className="absolute top-3 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[#E11D48] px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg hover:bg-[#BE123C]"
+                    >
+                      Open in Feed
+                    </button>
+                  )}
+
+                  <QuoteCardFrame
+                    quote={previewQuote}
+                    isActive={true}
+                    reduceMotion={reduceMotion}
+                    isSaved={false}
+                    activeReactions={userReactions[previewQuote.id] || []}
+                    audioEnabled={audioEnabled}
+                    onToggleAudio={onToggleAudio}
+                    onToggleReaction={onToggleReaction}
+                    onOpenSave={onOpenSave}
+                    onOpenShare={onOpenShare}
+                    onOpenSource={onOpenSource}
+                  />
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
         )}
-      </AnimatePresence>
     </div>
   );
 }

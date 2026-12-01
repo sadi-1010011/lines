@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { motion } from 'motion/react';
 import { CheckCircle2, Flag, X } from 'lucide-react';
 import type { QuoteCard, SourceReport } from '../types';
+import { formatQuoteProvenance } from '../utils/quoteMeta';
 
 interface SourceReportSheetProps {
   quote: QuoteCard | null;
@@ -38,6 +39,7 @@ export function SourceReportSheet({
   if (!quote) return null;
 
   const priorReport = existingReports.find((r) => r.quoteId === quote.id);
+  const provenance = formatQuoteProvenance(quote);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -72,13 +74,15 @@ export function SourceReportSheet({
           <div>
             <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
               <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>Episode provenance</span>
+              <span>{provenance.isFilm ? 'Scene provenance' : 'Episode provenance'}</span>
             </div>
             <h2 id="source-sheet-title" className="mt-0.5 text-base font-semibold">
               Verified source
             </h2>
             <p className="mt-0.5 text-xs text-[#646470] dark:text-[#9A9AA6]">
-              Every line is checked against the aired episode. Spot an error? Flag it in one tap.
+              {provenance.isFilm
+                ? 'Every line is checked against the released film. Spot an error? Flag it in one tap.'
+                : 'Every line is checked against the aired episode. Spot an error? Flag it in one tap.'}
             </p>
           </div>
           <button
@@ -95,7 +99,9 @@ export function SourceReportSheet({
           {/* Source provenance summary card */}
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-2xl border border-[#E5E3DC] bg-white p-4 text-sm dark:border-[#22222B] dark:bg-[#16161E]">
             <div>
-              <dt className="text-xs text-[#646470] dark:text-[#9A9AA6]">Show</dt>
+              <dt className="text-xs text-[#646470] dark:text-[#9A9AA6]">
+                {provenance.isFilm ? 'Title' : 'Show'}
+              </dt>
               <dd className="mt-0.5 font-medium">{quote.show}</dd>
             </div>
             <div>
@@ -103,9 +109,12 @@ export function SourceReportSheet({
               <dd className="mt-0.5 font-medium">{quote.character}</dd>
             </div>
             <div>
-              <dt className="text-xs text-[#646470] dark:text-[#9A9AA6]">Episode</dt>
+              <dt className="text-xs text-[#646470] dark:text-[#9A9AA6]">
+                {provenance.isFilm ? 'Release & Scene' : 'Episode'}
+              </dt>
               <dd className="font-code mt-0.5 text-xs">
-                {quote.season} · {quote.episode} ({quote.episodeTitle})
+                {provenance.shortCode}
+                {quote.episodeTitle ? ` (${quote.episodeTitle})` : ''}
               </dd>
             </div>
             <div>

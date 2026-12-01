@@ -16,6 +16,7 @@ import type {
   AudioCustomization,
   AudioMood,
   QuoteCard,
+  QuoteCategory,
   SpecificMood,
   TextPosition,
   TypographyStyle,
@@ -24,6 +25,11 @@ import { resolveQuoteArtwork } from '../../utils/artworkResolver';
 import { ambientAudio } from '../../utils/audioEngine';
 import { generateQuoteId } from '../../utils/firebasePosts';
 import { MOOD_ACCENTS } from '../../utils/moodStyles';
+import {
+  isFilmCategory,
+  normalizeQuoteCategory,
+  QUOTE_CATEGORIES,
+} from '../../utils/quoteMeta';
 import { deleteUploadedMedia, uploadMediaFile } from '../../utils/uploadMedia';
 import { QuoteCardFrame } from '../QuoteCardFrame';
 
@@ -71,6 +77,12 @@ export function AdminPostComposer({
   const [text, setText] = useState(editingQuote?.text || '');
   const [character, setCharacter] = useState(editingQuote?.character || '');
   const [show, setShow] = useState(editingQuote?.show || '');
+  const [category, setCategory] = useState<QuoteCategory>(
+    normalizeQuoteCategory(editingQuote?.category)
+  );
+  const [releaseYear, setReleaseYear] = useState(
+    editingQuote?.releaseYear || ''
+  );
   const [season, setSeason] = useState(editingQuote?.season || 'S01');
   const [episode, setEpisode] = useState(editingQuote?.episode || 'E01');
   const [episodeTitle, setEpisodeTitle] = useState(editingQuote?.episodeTitle || '');
@@ -137,15 +149,20 @@ export function AdminPostComposer({
     return Array.from(merged).sort((a, b) => a.localeCompare(b));
   }, [availableShows]);
 
+  const isFilm = isFilmCategory(category);
+
   const previewQuote: QuoteCard = useMemo(
     () => ({
       id: editingQuote?.id || 'preview-draft',
       text: text.trim() || 'Write your unforgettable line here to preview it live.',
       character: character.trim() || 'Character Name',
-      show: show.trim() || 'Show or Film Title',
-      season: season.trim() || 'S01',
-      episode: episode.trim() || 'E01',
-      episodeTitle: episodeTitle.trim() || 'Episode Title',
+      show: show.trim() || (isFilm ? 'Film Title' : 'Show Title'),
+      category,
+      releaseYear: isFilm ? releaseYear.trim() || '2024' : undefined,
+      season: isFilm ? '' : season.trim() || 'S01',
+      episode: isFilm ? '' : episode.trim() || 'E01',
+      episodeTitle:
+        episodeTitle.trim() || (isFilm ? 'Scene Title' : 'Episode Title'),
       timestamp: timestamp.trim() || '00:00',
       verified,
       moods: moods.length ? moods : ['motivated'],
@@ -168,10 +185,13 @@ export function AdminPostComposer({
       text,
       character,
       show,
+      category,
+      releaseYear,
       season,
       episode,
       episodeTitle,
       timestamp,
+      isFilm,
       verified,
       moods,
       artworkId,
@@ -322,8 +342,10 @@ export function AdminPostComposer({
         text: text.trim(),
         character: character.trim(),
         show: show.trim(),
-        season: season.trim() || 'S01',
-        episode: episode.trim() || 'E01',
+        category,
+        releaseYear: isFilm ? releaseYear.trim() || undefined : undefined,
+        season: isFilm ? '' : season.trim() || 'S01',
+        episode: isFilm ? '' : episode.trim() || 'E01',
         episodeTitle: episodeTitle.trim() || show.trim(),
         timestamp: timestamp.trim() || '00:00',
         verified,
@@ -460,42 +482,89 @@ export function AdminPostComposer({
               </div>
             </div>
 
+            <div>
+              <span className="text-xs font-medium text-[#646470] dark:text-[#9A9AA6]">
+                Format / Category
+              </span>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {QUOTE_CATEGORIES.map((cat) => {
+                  const active = category === cat.key;
+                  return (
+                    <button
+                      key={cat.key}
+                      type="button"
+                      onClick={() => setCategory(cat.key)}
+                      className={`inline-flex min-h-[36px] items-center rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+                        active
+                          ? 'border-[#E11D48] bg-[#E11D48]/10 text-[#121216] dark:text-[#F5F4F0]'
+                          : 'border-[#E5E3DC] bg-[#F8F7F4] text-[#646470] hover:text-[#121216] dark:border-[#252530] dark:bg-[#17171F] dark:text-[#9A9AA6] dark:hover:text-[#F5F4F0]'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div>
-                <label
-                  htmlFor="quote-season"
-                  className="text-xs font-medium text-[#646470] dark:text-[#9A9AA6]"
-                >
-                  Season
-                </label>
-                <input
-                  id="quote-season"
-                  type="text"
-                  maxLength={24}
-                  value={season}
-                  onChange={(e) => setSeason(e.target.value)}
-                  placeholder="S02"
-                  className="font-code mt-1.5 w-full rounded-xl border border-[#E5E3DC] bg-[#F8F7F4] px-3 py-2 text-[16px] text-[#121216] focus:border-[#E11D48] focus:outline-none sm:text-xs dark:border-[#2C2C38] dark:bg-[#17171F] dark:text-[#F5F4F0]"
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="quote-episode"
-                  className="text-xs font-medium text-[#646470] dark:text-[#9A9AA6]"
-                >
-                  Episode
-                </label>
-                <input
-                  id="quote-episode"
-                  type="text"
-                  maxLength={24}
-                  value={episode}
-                  onChange={(e) => setEpisode(e.target.value)}
-                  placeholder="E04"
-                  className="font-code mt-1.5 w-full rounded-xl border border-[#E5E3DC] bg-[#F8F7F4] px-3 py-2 text-[16px] text-[#121216] focus:border-[#E11D48] focus:outline-none sm:text-xs dark:border-[#2C2C38] dark:bg-[#17171F] dark:text-[#F5F4F0]"
-                />
-              </div>
-              <div className="col-span-2 sm:col-span-1">
+              {isFilm ? (
+                <div>
+                  <label
+                    htmlFor="quote-release-year"
+                    className="text-xs font-medium text-[#646470] dark:text-[#9A9AA6]"
+                  >
+                    Release Year
+                  </label>
+                  <input
+                    id="quote-release-year"
+                    type="text"
+                    maxLength={12}
+                    value={releaseYear}
+                    onChange={(e) => setReleaseYear(e.target.value)}
+                    placeholder="2018"
+                    className="font-code mt-1.5 w-full rounded-xl border border-[#E5E3DC] bg-[#F8F7F4] px-3 py-2 text-[16px] text-[#121216] focus:border-[#E11D48] focus:outline-none sm:text-xs dark:border-[#2C2C38] dark:bg-[#17171F] dark:text-[#F5F4F0]"
+                  />
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <label
+                      htmlFor="quote-season"
+                      className="text-xs font-medium text-[#646470] dark:text-[#9A9AA6]"
+                    >
+                      Season
+                    </label>
+                    <input
+                      id="quote-season"
+                      type="text"
+                      maxLength={24}
+                      value={season}
+                      onChange={(e) => setSeason(e.target.value)}
+                      placeholder="S02"
+                      className="font-code mt-1.5 w-full rounded-xl border border-[#E5E3DC] bg-[#F8F7F4] px-3 py-2 text-[16px] text-[#121216] focus:border-[#E11D48] focus:outline-none sm:text-xs dark:border-[#2C2C38] dark:bg-[#17171F] dark:text-[#F5F4F0]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="quote-episode"
+                      className="text-xs font-medium text-[#646470] dark:text-[#9A9AA6]"
+                    >
+                      Episode
+                    </label>
+                    <input
+                      id="quote-episode"
+                      type="text"
+                      maxLength={24}
+                      value={episode}
+                      onChange={(e) => setEpisode(e.target.value)}
+                      placeholder="E04"
+                      className="font-code mt-1.5 w-full rounded-xl border border-[#E5E3DC] bg-[#F8F7F4] px-3 py-2 text-[16px] text-[#121216] focus:border-[#E11D48] focus:outline-none sm:text-xs dark:border-[#2C2C38] dark:bg-[#17171F] dark:text-[#F5F4F0]"
+                    />
+                  </div>
+                </>
+              )}
+              <div className={isFilm ? 'col-span-1' : 'col-span-2 sm:col-span-1'}>
                 <label
                   htmlFor="quote-timestamp"
                   className="text-xs font-medium text-[#646470] dark:text-[#9A9AA6]"
@@ -508,16 +577,16 @@ export function AdminPostComposer({
                   maxLength={20}
                   value={timestamp}
                   onChange={(e) => setTimestamp(e.target.value)}
-                  placeholder="16:48"
+                  placeholder={isFilm ? '1:24:11' : '16:48'}
                   className="font-code mt-1.5 w-full rounded-xl border border-[#E5E3DC] bg-[#F8F7F4] px-3 py-2 text-[16px] text-[#121216] focus:border-[#E11D48] focus:outline-none sm:text-xs dark:border-[#2C2C38] dark:bg-[#17171F] dark:text-[#F5F4F0]"
                 />
               </div>
-              <div className="col-span-2 sm:col-span-1">
+              <div className={isFilm ? 'col-span-2' : 'col-span-2 sm:col-span-1'}>
                 <label
                   htmlFor="quote-ep-title"
                   className="text-xs font-medium text-[#646470] dark:text-[#9A9AA6]"
                 >
-                  Episode Title
+                  {isFilm ? 'Scene / Chapter' : 'Episode Title'}
                 </label>
                 <input
                   id="quote-ep-title"
@@ -525,7 +594,7 @@ export function AdminPostComposer({
                   maxLength={100}
                   value={episodeTitle}
                   onChange={(e) => setEpisodeTitle(e.target.value)}
-                  placeholder="Hidden Inventory"
+                  placeholder={isFilm ? 'Leap of Faith' : 'Hidden Inventory'}
                   className="mt-1.5 w-full rounded-xl border border-[#E5E3DC] bg-[#F8F7F4] px-3 py-2 text-[16px] text-[#121216] focus:border-[#E11D48] focus:outline-none sm:text-xs dark:border-[#2C2C38] dark:bg-[#17171F] dark:text-[#F5F4F0]"
                 />
               </div>
